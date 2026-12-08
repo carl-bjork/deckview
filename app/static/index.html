@@ -248,7 +248,6 @@
     background: linear-gradient(90deg, #5b8def, var(--accent));
     border-radius: 999px;
     box-shadow: 0 0 14px rgba(138, 180, 248, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-    transition: width 300ms linear;
   }
 
   /* ---------- footer ---------- */
@@ -396,25 +395,41 @@ function drawWaveform(canvas, cols, elapsedS, totalS) {
   const i1 = Math.min(n - 1, Math.ceil(((winEnd !== null ? winEnd : (totalS || 0)) / (totalS || 1)) * (n - 1)));
   const visN = Math.max(1, i1 - i0 + 1);
   const playX = totalS ? Math.min(Math.max(frac(elapsedS || 0), 0), 1) * w : 0;
+  const step = w / Math.max(1, visN - 1);
 
-  for (let k = 0; k < visN; k++) {
-    const i = i0 + k;
-    const x = (k / (visN - 1 || 1)) * w;
-    const played = x <= playX;
-    ctx.globalAlpha = played ? 1.0 : 0.35;
-    const col = cols[i];
-    const bw = w / visN + 1;
+  // draw each band as a smooth filled shape (columns interpolated with lines)
+  // instead of discrete bars, so low-res data doesn't look blocky
+  const drawBands = (alpha) => {
+    ctx.globalAlpha = alpha;
     for (let b = 0; b < 3; b++) {
-      const v = col[b] / 255;
-      if (v <= 0) continue;
-      const bh = v * mid;
-      // bands stacked outward from the center: low innermost, high outermost
       ctx.fillStyle = BAND_COLORS[b];
-      ctx.fillRect(x, mid - bh, bw, bh * 2);
+      ctx.beginPath();
+      let started = false;
+      for (let k = 0; k < visN; k++) {
+        const v = cols[i0 + k][b] / 255;
+        const x = k * step;
+        const yTop = mid - v * mid;
+        if (!started) { ctx.moveTo(x, mid); ctx.lineTo(x, yTop); started = true; }
+        else ctx.lineTo(x, yTop);
+      }
+      for (let k = visN - 1; k >= 0; k--) {
+        const v = cols[i0 + k][b] / 255;
+        ctx.lineTo(k * step, mid + v * mid);
+      }
+      ctx.closePath();
+      ctx.fill();
     }
-  }
-  ctx.globalAlpha = 1;
+    ctx.globalAlpha = 1;
+  };
+
+  drawBands(0.35); // upcoming, dimmed
   if (playX > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, playX, h);
+    ctx.clip();
+    drawBands(1.0); // played, full brightness
+    ctx.restore();
     ctx.fillStyle = "rgba(232, 234, 237, 0.85)";
     ctx.fillRect(playX - 1, 0, 2, h);
   }
@@ -457,7 +472,46 @@ function renderDeck(card, d) {
   }
 }
 
+/* Smooth playback: SSE frames arrive at beat rate (~2 Hz), so between frames
+   we advance elapsed locally at 60 fps using the effective BPM and redraw the
+   progress bar, times and waveform playhead. */
+let lastSnap = null;
+let lastSnapAt = 0;
+
+function tick() {
+  requestAnimationFrame(tick);
+  if (!lastSnap) return;
+  const dt = (performance.now() - lastSnapAt) / 1000;
+  const online = lastSnap.device && lastSnap.device.online;
+  for (const d of lastSnap.decks) {
+    const card = cardEl(d.deck);
+    if (!card) continue;
+    let elapsed = d.elapsed_s, progress = d.progress;
+    if (d.state === "playing" && d.elapsed_s !== null && d.effective_bpm) {
+      elapsed = Math.min(d.elapsed_s + dt * d.effective_bpm / 60, d.total_s ?? Infinity);
+      progress = d.total_s ? Math.min(elapsed / d.total_s, 1) : 0;
+    }
+    const bar = card.querySelector('[data-f="progress"]');
+    if (bar && progress !== null && progress !== undefined) {
+      bar.style.width = (progress * 100).toFixed(2) + "%";
+    }
+    if (elapsed !== null && elapsed !== undefined) {
+      const el = card.querySelector('[data-f="elapsed"]');
+      if (el) el.textContent = fmtTime(elapsed);
+      const rem = card.querySelector('[data-f="remaining"]');
+      if (rem && d.total_s) rem.textContent = d.state !== "empty" ? "\u2212" + fmtTime(Math.max(0, d.total_s - elapsed)) + " left" : "";
+    }
+    const wave = card.querySelector("canvas.wave");
+    if (wave && wave.style.display !== "none" && d.waveform && d.waveform.length) {
+      drawWaveform(wave, d.waveform, elapsed, d.total_s);
+    }
+  }
+  if (!online) return;
+}
+
 function render(snap) {
+  lastSnap = snap;
+  lastSnapAt = performance.now();
   const online = snap.device && snap.device.online;
   document.body.classList.toggle("offline", !online);
   const pill = document.getElementById("conn-pill");
@@ -509,7 +563,10 @@ function connect() {
 }
 
 // initial paint from /api/state, then live stream
-fetch("/api/state").then(r => r.json()).then(render).catch(() => {}).finally(connect);
+fetch("/api/state").then(r => r.json()).then(render).catch(() => {}).finally(() => {
+  connect();
+  requestAnimationFrame(tick);
+});
 </script>
 </body>
 </html>
