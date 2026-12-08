@@ -364,6 +364,7 @@ function cardEl(n) { return document.getElementById("card-" + n); }
    centered on the playhead, so the visible detail stays high-res. */
 const BAND_COLORS = ["#5b8def", "#34d399", "#fbbf24"];
 const WAVE_WINDOW_S = 15; // visible window width in seconds
+const WAVE_HISTORY_S = 2; // seconds of already-played audio shown left of the playhead
 
 function drawWaveform(canvas, cols, elapsedS, totalS) {
   const dpr = window.devicePixelRatio || 1;
@@ -380,10 +381,11 @@ function drawWaveform(canvas, cols, elapsedS, totalS) {
   if (!n) return;
   const mid = h / 2;
 
-  // window in track-seconds; fall back to the whole track if unknown/short
+  // window in track-seconds; fall back to the whole track if unknown/short.
+  // playhead sits WAVE_HISTORY_S from the left edge, rest is upcoming audio.
   let winStart = 0, winEnd = null;
   if (totalS && totalS > WAVE_WINDOW_S && elapsedS !== null && elapsedS !== undefined) {
-    winStart = Math.min(Math.max(elapsedS - WAVE_WINDOW_S / 2, 0), totalS - WAVE_WINDOW_S);
+    winStart = Math.min(Math.max(elapsedS - WAVE_HISTORY_S, 0), totalS - WAVE_WINDOW_S);
     winEnd = winStart + WAVE_WINDOW_S;
   } else {
     totalS = null;
