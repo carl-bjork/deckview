@@ -170,6 +170,24 @@ class FileTransferSubscription:
     def get_task(self) -> asyncio.Task:
         return self.ft_task
 
+    def close(self) -> None:
+        """Close the FileTransfer connection.
+
+        Important on real hardware: while a FileTransfer connection is open,
+        the player stops pushing StateMap change notifications on its other
+        service connections (verified on a PRIME 2, Engine OS JC16 5.4.0).
+        Close the connection once the library database has been downloaded.
+        """
+        if self.ft_task is not None:
+            self.ft_task.cancel()
+            self.ft_task = None
+        if self.writer is not None:
+            try:
+                self.writer.close()
+            except Exception:
+                pass
+            self.writer = None
+
     async def subscribe(self, own_token: Token.StageLinQToken) -> None:
         self.reader, self.writer = await asyncio.open_connection(
             self.service_handle.ip, self.service_handle.port

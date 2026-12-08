@@ -189,8 +189,7 @@ async def run_with_device(fake_device, coro_fn):
     try:
         return await coro_fn(ft)
     finally:
-        ft.ft_task.cancel()
-        ft.writer.close()
+        ft.close()
         await fake_device.stop()
 
 
@@ -223,5 +222,17 @@ async def test_download_file_multi_chunk(fake_device):
 async def test_download_missing_file_returns_empty(fake_device):
     async def check(ft):
         assert await ft.download_file("/(Internal)/Engine Library/missing.db") == b""
+
+    await run_with_device(fake_device, check)
+
+
+@pytest.mark.asyncio
+async def test_close_cancels_task_and_writer(fake_device):
+    async def check(ft):
+        assert ft.ft_task is not None and not ft.ft_task.done()
+        assert ft.writer is not None
+        ft.close()
+        assert ft.ft_task is None
+        assert ft.writer is None
 
     await run_with_device(fake_device, check)

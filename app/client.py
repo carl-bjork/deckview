@@ -144,7 +144,9 @@ class DeckViewClient:
 
     async def _load_waveforms(self, ft) -> None:
         """Download the player's library database once per connection and
-        attach waveforms to any already-loaded decks."""
+        attach waveforms to any already-loaded decks. The FileTransfer
+        connection is closed afterwards: on real hardware the player stops
+        pushing StateMap updates while a FileTransfer connection is open."""
         try:
             await asyncio.sleep(1.0)  # let the FileTransfer subscribe connect
             ok = await self.waveforms.load(ft)
@@ -154,6 +156,8 @@ class DeckViewClient:
                 self._broadcast("waveforms")
         except Exception as e:
             logger.warning("Waveform library load failed: %s", e)
+        finally:
+            ft.close()
 
     def _attach_waveform(self, deck: DeckState) -> None:
         deck.waveform = self.waveforms.lookup(
