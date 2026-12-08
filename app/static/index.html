@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>deckview — PRIME 2 deck overview</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --card: #14171c;
+    --card-edge: #232830;
+    --text: #e8eaed;
+    --muted: #9aa0a6;
+    --accent: #8ab4f8;
+    --playing: #34d399;
+    --paused: #fbbf24;
+    --empty: #6b7280;
+    --offline: #ef4444;
+    --led: #34d399;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- header / connection ---------- */
+  header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--card-edge);
+    background: var(--card);
+  }
+  header h1 {
+    font-size: clamp(1rem, 2.2vh, 1.35rem);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  #conn-pill {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.8rem;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: clamp(0.8rem, 1.8vh, 1rem);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  #conn-pill .dot {
+    width: 0.65em; height: 0.65em; border-radius: 50%;
+    background: currentColor; flex: 0 0 auto;
+  }
+  #conn-pill.online {
+    color: var(--playing);
+    background: rgba(52, 211, 153, 0.12);
+    box-shadow: 0 0 12px rgba(52, 211, 153, 0.45);
+  }
+  #conn-pill.offline {
+    color: #fff;
+    background: var(--offline);
+    box-shadow: 0 0 12px rgba(239, 68, 68, 0.55);
+  }
+  #device-name { color: var(--muted); font-size: clamp(0.75rem, 1.7vh, 0.95rem); font-variant-numeric: tabular-nums; }
+
+  #offline-banner {
+    display: none;
+    flex: 0 0 auto;
+    background: var(--offline);
+    color: #fff;
+    text-align: center;
+    font-weight: 700;
+    padding: 0.45rem 1rem;
+    font-size: clamp(0.85rem, 2vh, 1.05rem);
+  }
+  body.offline #offline-banner { display: block; }
+
+  /* ---------- deck grid ---------- */
+  main {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(0.5rem, 1.5vmin, 1rem);
+    padding: clamp(0.5rem, 1.5vmin, 1rem);
+  }
+  @media (max-width: 720px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-edge);
+    border-left: 6px solid var(--empty);
+    border-radius: 12px;
+    padding: clamp(0.7rem, 2vmin, 1.4rem);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    transition: border-color 300ms ease;
+  }
+  .card.playing { border-left-color: var(--playing); }
+  .card.paused  { border-left-color: var(--paused); }
+  .card.empty   { border-left-color: var(--empty); }
+
+  .card-top {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    min-height: 0;
+  }
+  .deck-label {
+    font-weight: 700;
+    color: var(--muted);
+    font-size: clamp(0.8rem, 2vh, 1.1rem);
+    flex: 0 0 auto;
+  }
+  .led {
+    width: clamp(10px, 1.6vmin, 14px);
+    height: clamp(10px, 1.6vmin, 14px);
+    border-radius: 50%;
+    background: #2a2f36;
+    flex: 0 0 auto;
+    align-self: center;
+    transition: background 300ms ease, box-shadow 300ms ease;
+  }
+  .card.playing .led.beat {
+    background: var(--led);
+    box-shadow: 0 0 10px var(--led);
+  }
+
+  .track {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .title {
+    font-size: clamp(1.25rem, 4.2vmin, 2.6rem);
+    font-weight: 800;
+    line-height: 1.15;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+  }
+  .artist {
+    color: var(--muted);
+    font-size: clamp(0.95rem, 2.6vmin, 1.5rem);
+    font-weight: 600;
+    margin-top: 0.15em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .card.empty .title { color: var(--muted); font-weight: 600; }
+
+  .bpm {
+    flex: 0 0 auto;
+    text-align: right;
+    color: var(--accent);
+    font-weight: 800;
+    font-size: clamp(1.4rem, 4.5vmin, 2.8rem);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .bpm small { display: block; color: var(--muted); font-size: 0.45em; font-weight: 600; letter-spacing: 0.08em; }
+
+  /* ---------- bottom block: state pill, time row, progress ---------- */
+  .card-bottom {
+    flex: 0 0 auto;
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(0.35rem, 1vmin, 0.7rem);
+    padding-top: clamp(0.5rem, 1.5vmin, 1rem);
+  }
+  .state-pill {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
+    font-weight: 800;
+    font-size: clamp(0.85rem, 2.2vh, 1.2rem);
+    padding: 0.25em 0.8em;
+    border-radius: 999px;
+    letter-spacing: 0.04em;
+  }
+  .card.playing .state-pill { color: var(--playing); background: rgba(52, 211, 153, 0.12); }
+  .card.paused  .state-pill { color: var(--paused);  background: rgba(251, 191, 36, 0.12); }
+  .card.empty   .state-pill { color: var(--empty);   background: rgba(107, 114, 128, 0.15); }
+  .sync-badge {
+    display: none;
+    align-self: flex-start;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: clamp(0.7rem, 1.8vh, 0.95rem);
+    padding: 0.15em 0.6em;
+    letter-spacing: 0.06em;
+  }
+  .sync-badge.on { display: inline-block; }
+
+  .times {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5em;
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(1rem, 2.8vmin, 1.6rem);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .t-elapsed { font-weight: 800; }
+  .t-remaining { color: var(--muted); font-weight: 600; }
+  .t-total { color: var(--muted); font-weight: 600; }
+
+  .progress {
+    height: clamp(8px, 1.6vmin, 14px);
+    background: #232830;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress > div {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    border-radius: 999px;
+    transition: width 300ms linear;
+  }
+
+  /* ---------- footer ---------- */
+  footer {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 1rem;
+    padding: 0.4rem 1rem;
+    border-top: 1px solid var(--card-edge);
+    background: var(--card);
+    color: var(--muted);
+    font-size: clamp(0.7rem, 1.7vh, 0.9rem);
+    font-variant-numeric: tabular-nums;
+  }
+  #stream-status.live { color: var(--playing); }
+  #stream-status.stale { color: var(--paused); }
+  #last-update { margin-left: auto; }
+
+  /* ---------- compact mode for short screens ---------- */
+  @media (max-height: 620px) {
+    .title { font-size: clamp(1rem, 5vh, 1.6rem); -webkit-line-clamp: 2; }
+    .artist { font-size: clamp(0.8rem, 3vh, 1.1rem); }
+    .bpm { font-size: clamp(1.1rem, 5vh, 1.8rem); }
+    .times { font-size: clamp(0.85rem, 3.4vh, 1.2rem); }
+    header h1 { font-size: 0.95rem; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>deckview</h1>
+    <span id="device-name">—</span>
+    <span id="conn-pill" class="offline"><span class="dot"></span><span id="conn-text">OFFLINE</span></span>
+  </header>
+  <div id="offline-banner">PRIME 2 OFFLINE — waiting for the device to reappear…</div>
+
+  <main>
+    <section class="card empty" id="card-1">
+      <div class="card-top">
+        <span class="deck-label">DECK 1</span>
+        <span class="led"></span>
+        <div class="track">
+          <div class="title" data-f="title">No track loaded</div>
+          <div class="artist" data-f="artist"></div>
+        </div>
+        <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
+      </div>
+      <div class="card-bottom">
+        <span class="state-pill" data-f="state">EMPTY</span>
+        <span class="sync-badge" data-f="sync">SYNC</span>
+        <div class="times">
+          <span class="t-elapsed" data-f="elapsed">-:--</span>
+          <span class="t-remaining" data-f="remaining"></span>
+          <span class="t-total" data-f="total">/:--</span>
+        </div>
+        <div class="progress"><div data-f="progress"></div></div>
+      </div>
+    </section>
+
+    <section class="card empty" id="card-2">
+      <div class="card-top">
+        <span class="deck-label">DECK 2</span>
+        <span class="led"></span>
+        <div class="track">
+          <div class="title" data-f="title">No track loaded</div>
+          <div class="artist" data-f="artist"></div>
+        </div>
+        <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
+      </div>
+      <div class="card-bottom">
+        <span class="state-pill" data-f="state">EMPTY</span>
+        <span class="sync-badge" data-f="sync">SYNC</span>
+        <div class="times">
+          <span class="t-elapsed" data-f="elapsed">-:--</span>
+          <span class="t-remaining" data-f="remaining"></span>
+          <span class="t-total" data-f="total">/:--</span>
+        </div>
+        <div class="progress"><div data-f="progress"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span id="stream-status" class="stale">connecting…</span>
+    <span id="last-update"></span>
+  </footer>
+
+<script>
+"use strict";
+const STATE_META = {
+  playing: { icon: "\u25B6", text: "PLAYING" },
+  paused:  { icon: "\u275A\u275A", text: "PAUSED" },
+  empty:   { icon: "\u25CB", text: "EMPTY" },
+};
+
+function fmtTime(s) {
+  if (s === null || s === undefined || !isFinite(s)) return "-:--";
+  s = Math.max(0, Math.round(s));
+  const m = Math.floor(s / 60), sec = s % 60;
+  return m + ":" + String(sec).padStart(2, "0");
+}
+
+function fmtBpm(b) {
+  if (b === null || b === undefined || !isFinite(b)) return "--";
+  return b.toFixed(1);
+}
+
+function cardEl(n) { return document.getElementById("card-" + n); }
+
+function renderDeck(card, d) {
+  card.classList.remove("playing", "paused", "empty");
+  card.classList.add(d.state);
+
+  const set = (f, v) => { const el = card.querySelector(`[data-f="${f}"]`); if (el) el.textContent = v; };
+  set("title", d.title || "No track loaded");
+  set("artist", d.artist || "");
+  set("bpm", d.state === "empty" ? "--" : fmtBpm(d.effective_bpm ?? d.bpm));
+
+  const meta = STATE_META[d.state] || STATE_META.empty;
+  const pill = card.querySelector('[data-f="state"]');
+  pill.textContent = meta.icon + " " + meta.text;
+
+  const sync = card.querySelector('[data-f="sync"]');
+  sync.classList.toggle("on", !!d.sync);
+
+  set("elapsed", fmtTime(d.elapsed_s));
+  const rem = card.querySelector('[data-f="remaining"]');
+  rem.textContent = (d.remaining_s !== null && d.remaining_s !== undefined && d.state !== "empty")
+    ? "\u2212" + fmtTime(d.remaining_s) + " left" : "";
+  set("total", "/ " + fmtTime(d.total_s));
+
+  const bar = card.querySelector('[data-f="progress"]');
+  bar.style.width = (d.progress !== null && d.progress !== undefined)
+    ? (d.progress * 100).toFixed(1) + "%" : "0%";
+}
+
+function render(snap) {
+  const online = snap.device && snap.device.online;
+  document.body.classList.toggle("offline", !online);
+  const pill = document.getElementById("conn-pill");
+  pill.classList.toggle("online", online);
+  pill.classList.toggle("offline", !online);
+  document.getElementById("conn-text").textContent = online ? "CONNECTED" : "OFFLINE";
+  document.getElementById("device-name").textContent = online
+    ? ((snap.device.name || "PRIME 2") + " @ " + (snap.device.ip || "")) : "—";
+
+  for (const d of snap.decks) renderDeck(cardEl(d.deck), d);
+
+  const status = document.getElementById("stream-status");
+  if (snap.kind === "heartbeat") {
+    status.textContent = online ? "live (heartbeat)" : "reconnecting…";
+    status.className = online ? "live" : "stale";
+  } else {
+    status.textContent = "live";
+    status.className = "live";
+  }
+  const t = new Date(snap.server_time * 1000);
+  document.getElementById("last-update").textContent =
+    "last update " + t.toLocaleTimeString("en-GB", { hour12: false });
+
+  // beat LED pulse on beat frames for playing decks
+  if (snap.kind === "beat") {
+    for (const d of snap.decks) {
+      if (d.state === "playing") {
+        const led = cardEl(d.deck).querySelector(".led");
+        led.classList.remove("beat");
+        void led.offsetWidth; // restart the transition
+        led.classList.add("beat");
+      }
+    }
+  }
+}
+
+function connect() {
+  const es = new EventSource("/events");
+  es.onmessage = (ev) => {
+    try { render(JSON.parse(ev.data)); } catch (e) { /* ignore bad frame */ }
+  };
+  es.onerror = () => {
+    const status = document.getElementById("stream-status");
+    status.textContent = "reconnecting…";
+    status.className = "stale";
+    es.close();
+    setTimeout(connect, 1500);
+  };
+}
+
+// initial paint from /api/state, then live stream
+fetch("/api/state").then(r => r.json()).then(render).catch(() => {}).finally(connect);
+</script>
+</body>
+</html>

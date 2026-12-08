@@ -147,3 +147,12 @@ def test_events_sse_beat_frames_and_heartbeat(sim_and_server):
     assert kinds[0] == "snapshot"
     for f in frames:
         assert "decks" in f and "device" in f
+
+
+def test_index_page_served(sim_and_server):
+    with urllib.request.urlopen(f"{sim_and_server}/", timeout=5) as r:
+        html = r.read().decode()
+    assert r.status == 200
+    assert "deckview" in html
+    assert 'id="card-1"' in html and 'id="card-2"' in html
+    assert "/events" in html

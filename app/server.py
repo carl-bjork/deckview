@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import queue
 import threading
 import time
@@ -24,22 +25,21 @@ logger = logging.getLogger("deckview.server")
 HEARTBEAT_INTERVAL_S = 1.0
 CLIENT_QUEUE_MAX = 50  # frames buffered per SSE client before dropping
 
-PLACEHOLDER_PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><title>deckview</title></head>
-<body style="background:#0b0d10;color:#e8eaed;font-family:system-ui,sans-serif">
-<h1>deckview</h1><p>Dashboard UI lands in ticket 05. JSON: <a style="color:#8ab4f8"
-href="/api/state">/api/state</a>, stream: <a style="color:#8ab4f8"
-href="/events">/events</a>.</p></body></html>
-"""
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+
+
+def _load_page() -> str:
+    with open(os.path.join(STATIC_DIR, "index.html"), encoding="utf-8") as f:
+        return f.read()
 
 
 class DashboardServer:
     def __init__(self, client, host: str = "0.0.0.0", port: int = 8080,
-                 page: str = PLACEHOLDER_PAGE):
+                 page: str | None = None):
         self.client = client
         self.host = host
         self.port = port
-        self.page = page
+        self.page = page if page is not None else _load_page()
         self._queues: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._httpd: ThreadingHTTPServer | None = None
