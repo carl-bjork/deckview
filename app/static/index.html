@@ -382,17 +382,18 @@ function drawWaveform(canvas, cols, elapsedS, totalS) {
 
   // window in track-seconds; fall back to the whole track if unknown/short.
   // playhead sits WAVE_HISTORY_S from the left edge, rest is upcoming audio.
+  const useWindow = totalS && totalS > WAVE_WINDOW_S && elapsedS !== null && elapsedS !== undefined;
   let winStart = 0, winEnd = null;
-  if (totalS && totalS > WAVE_WINDOW_S && elapsedS !== null && elapsedS !== undefined) {
+  if (useWindow) {
     winStart = Math.min(Math.max(elapsedS - WAVE_HISTORY_S, 0), totalS - WAVE_WINDOW_S);
     winEnd = winStart + WAVE_WINDOW_S;
   } else {
-    totalS = null;
+    totalS = null; // whole-track fallback: columns map directly to pixels
   }
-  const frac = (s) => (totalS ? (s - winStart) / (winEnd - winStart) : s / (totalS || 1));
-  // map window to columns: column i covers time i/(n-1)*total
-  const i0 = Math.max(0, Math.floor((winStart / (totalS || winEnd || 1)) * (n - 1)));
-  const i1 = Math.min(n - 1, Math.ceil(((winEnd !== null ? winEnd : (totalS || 0)) / (totalS || 1)) * (n - 1)));
+  const frac = (s) => (useWindow ? (s - winStart) / (winEnd - winStart) : s);
+  // map window to columns: column i covers fraction i/(n-1) of the track
+  const i0 = useWindow ? Math.max(0, Math.floor((winStart / totalS) * (n - 1))) : 0;
+  const i1 = useWindow ? Math.min(n - 1, Math.ceil((winEnd / totalS) * (n - 1))) : n - 1;
   const visN = Math.max(1, i1 - i0 + 1);
   const playX = totalS ? Math.min(Math.max(frac(elapsedS || 0), 0), 1) * w : 0;
   const step = w / Math.max(1, visN - 1);
