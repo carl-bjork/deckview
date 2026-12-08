@@ -20,6 +20,7 @@ from .DataClasses import *
 from .ErrorCodes import PyStageLinQError
 from .Network import StageLinQService
 from . import EngineServices
+from . import FileTransfer
 
 logger = logging.getLogger("PyStageLinQ")
 
@@ -458,6 +459,25 @@ class PyStageLinQ:
         logger.debug("Subscription to BeatInfo successful, sending start flag.")
 
         await beat_info.start()
+
+    def subscribe_to_filetransfer(
+        self,
+        file_transfer_service: EngineServices.ServiceHandle,
+    ) -> FileTransfer.FileTransferSubscription:
+        """
+        Connect to the FileTransfer service provided by a StageLinQ device.
+        :param file_transfer_service: handle of the FileTransfer service
+        :return: the FileTransferSubscription, ready for get_sources()/download_file()
+        """
+        if file_transfer_service.service != "FileTransfer":
+            logger.warning(
+                f'{file_transfer_service.service} is not of type "FileTransfer"'
+            )
+            return PyStageLinQError.SERVICENOTRECOGNIZED
+
+        ft = FileTransfer.FileTransferSubscription(file_transfer_service)
+        asyncio.create_task(ft.subscribe(self.OwnToken))
+        return ft
 
     async def _start_stagelinq(self, standalone=False):
         # Start the initial tasks of the library
