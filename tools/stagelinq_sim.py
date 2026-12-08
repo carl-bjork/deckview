@@ -496,11 +496,11 @@ class SimDevice:
             (a.deck2_play_at, play(2, True)),
             (a.deck2_pause_at, play(2, False)),
             (a.deck2_resume_at, play(2, True)),
-            (50.0, set_sync(2, True)),
-            (65.0, set_sync(2, False)),
-            (70.0, set_loop(1, True)),
-            (80.0, set_speed(1, 1.02)),
-            (85.0, set_speed(1, 1.0)),
+            (a.sync_on_at, set_sync(2, True)),
+            (a.sync_off_at, set_sync(2, False)),
+            (a.loop_on_at, set_loop(1, True)),
+            (a.pitch_at, set_speed(1, a.pitch)),
+            (a.pitch_off_at, set_speed(1, 1.0)),
         ]
 
         def disappear():
@@ -573,6 +573,12 @@ def main():
     parser.add_argument("--loop", action="store_true", help="loop tracks instead of stopping at track end")
     parser.add_argument("--track-change-every", type=float, default=10.0,
                         help="load a new track on alternating decks every N seconds (0 = off, default 10)")
+    parser.add_argument("--sync-on-at", type=float, default=50.0)
+    parser.add_argument("--sync-off-at", type=float, default=65.0)
+    parser.add_argument("--loop-on-at", type=float, default=70.0)
+    parser.add_argument("--pitch-at", type=float, default=80.0)
+    parser.add_argument("--pitch", type=float, default=1.02)
+    parser.add_argument("--pitch-off-at", type=float, default=85.0)
     args = parser.parse_args()
 
     import logging
