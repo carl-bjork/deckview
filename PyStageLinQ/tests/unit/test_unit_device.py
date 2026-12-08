@@ -69,6 +69,8 @@ def test_register_device_wrong_type(DeviceList):
 
 
 def test_register_device(DeviceList, dummy_device, dummy_device_2):
+    dummy_device_2.device_name = "other-device"  # distinct identity (name+IP)
+
     DeviceList.register_device(dummy_device)
 
     assert len(DeviceList.device_list) == 1
@@ -79,6 +81,15 @@ def test_register_device(DeviceList, dummy_device, dummy_device_2):
     assert len(DeviceList.device_list) == 2
     assert DeviceList.device_list[0] == dummy_device
     assert DeviceList.device_list[1] == dummy_device_2
+
+
+def test_register_device_rejects_duplicate_identity(DeviceList, dummy_device):
+    # Real Denon hardware re-announces the same device (same name+IP) with a
+    # different ReqServicePort per service; that must not double-register.
+    assert DeviceList.register_device(dummy_device) is True
+    assert DeviceList.register_device(dummy_device) is False
+
+    assert len(DeviceList.device_list) == 1
 
 
 def test_find_registered_device_bad_main_interface(
@@ -117,14 +128,29 @@ def test_find_registered_device_bad_device_name(
     assert DeviceList.find_registered_device(discovery_data_dummy) is False
 
 
-def test_find_registered_device_bad_port(
-    DeviceList, dummy_device, discovery_data_dummy, monkeypatch
+def test_find_registered_device_port_is_not_identity(
+    DeviceList, dummy_device, port_dummy, discovery_data_dummy, monkeypatch
 ):
+    # Denon hardware announces the same device with a different service port
+    # each time; identity is name+IP, so a different port still matches.
     dummy_device.device_name = discovery_data_dummy.DeviceName
+    dummy_device.Port = port_dummy  # deliberately != ReqServicePort
 
     DeviceList.device_list.append(dummy_device)
 
-    assert DeviceList.find_registered_device(discovery_data_dummy) is False
+    assert DeviceList.find_registered_device(discovery_data_dummy) is True
+
+
+def test_find_registered_device_different_ip_not_registered(
+    DeviceList, dummy_device, discovery_data_dummy
+):
+    dummy_device.device_name = discovery_data_dummy.DeviceName
+    dummy_device.Ip = "10.0.0.145"
+
+    DeviceList.device_list.append(dummy_device)
+
+    assert DeviceList.find_registered_device(discovery_data_dummy, ip="10.0.0.99") is False
+    assert DeviceList.find_registered_device(discovery_data_dummy, ip="10.0.0.145") is True
 
 
 def test_find_registered_device_valid_input(

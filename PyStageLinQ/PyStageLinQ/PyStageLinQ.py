@@ -309,13 +309,13 @@ class PyStageLinQ:
 
                     # Check if we have already registered this device, and if so ignore it for now
                     device_registered = self.device_list.find_registered_device(
-                        discovery_frame.get()
+                        discovery_frame.get(), ip=device_ip
                     )
                     if device_registered is True:
                         # Re-announcement from a known device: refresh its
                         # liveness timestamp so the watchdog does not
                         # consider it lost while it is still announcing.
-                        self.device_list.touch_device(discovery_frame.get())
+                        self.device_list.touch_device(discovery_frame.get(), ip=device_ip)
                         continue
 
                     logger.info(f"Found new StageLinq device at IP {device_ip}")
@@ -326,9 +326,9 @@ class PyStageLinQ:
                     # the next announcement retries.
                     async with self._registration_lock:
                         if self.device_list.find_registered_device(
-                            discovery_frame.get()
+                            discovery_frame.get(), ip=device_ip
                         ) is True:
-                            self.device_list.touch_device(discovery_frame.get())
+                            self.device_list.touch_device(discovery_frame.get(), ip=device_ip)
                             continue
                         try:
                             await self._register_new_device(discovery_frame, device_ip)
@@ -558,11 +558,12 @@ class PyStageLinQ:
         if getattr(service, "_lost_notified", False) is True:
             return
         service._lost_notified = True
+        if not self.device_list.deregister_device(service):
+            return  # never registered (e.g. failed connect): nothing to report
         logger.info(
             f"Lost connection to StageLinq device {service.device_name} at {service.Ip}. "
             f"It will be re-discovered if it reappears."
         )
-        self.device_list.deregister_device(service)
         if self.device_lost_callback is not None:
             self.device_lost_callback(service.Ip)
 

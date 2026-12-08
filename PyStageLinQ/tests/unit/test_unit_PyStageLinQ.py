@@ -380,7 +380,7 @@ async def test_discover_stagelinq_device_registered(
 
     assert time_mock.time.call_count == 2
     dummy_pystagelinq.device_list.find_registered_device.assert_called_once_with(
-        stagelinq_discovery_mock.get()
+        stagelinq_discovery_mock.get(), ip=dummy_ip
     )
 
 

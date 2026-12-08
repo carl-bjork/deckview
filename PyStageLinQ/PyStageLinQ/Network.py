@@ -27,6 +27,10 @@ class StageLinQService:
     # echoing peers cannot amplify into a packet storm.
     REFERENCE_REPLY_MIN_INTERVAL = 0.2
 
+    # TCP connect timeout for the main service connection; a device that is
+    # half-up (e.g. mid-replug) can otherwise hang the connect in SYN retries.
+    CONNECT_TIMEOUT_S = 10.0
+
     def __init__(
         self,
         ip: str,
@@ -85,8 +89,17 @@ class StageLinQService:
     def get_init_complete(self) -> bool:
         return self.init_complete
 
-    async def get_tasks(self) -> [asyncio.Task, asyncio.Task]:
+    async def get_tasks(self, timeout: float = 10.0) -> [asyncio.Task, asyncio.Task]:
+        """Wait for the TCP service connection to come up, then return its
+        tasks. Raises RuntimeError on timeout so a half-up device (e.g. just
+        after a cable replug, where the connect can hang in SYN retries) does
+        not block the caller indefinitely."""
+        deadline = time.monotonic() + timeout
         while self.get_init_complete() is False:
+            if time.monotonic() > deadline:
+                raise RuntimeError(
+                    f"Timed out connecting to StageLinq device at {self.Ip}:{self.Port}"
+                )
             await asyncio.sleep(0.1)
         return [self.reference_task, self.receive_task]
 
@@ -135,8 +148,21 @@ class StageLinQService:
 
     async def start_receive_data(self) -> None:
         # Send first message
-
-        self.reader, self.writer = await asyncio.open_connection(self.Ip, self.Port)
+        try:
+            self.reader, self.writer = await asyncio.wait_for(
+                asyncio.open_connection(self.Ip, self.Port),
+                timeout=self.CONNECT_TIMEOUT_S,
+            )
+        except Exception as e:
+            # Connect failed or hung (device half-up after a cable replug):
+            # unblock get_tasks() and report the loss so the device can be
+            # re-discovered when it announces again.
+            logger.info(
+                f"Could not connect to StageLinq device at {self.Ip}:{self.Port}: {e}"
+            )
+            self.init_complete = True
+            self._handle_disconnect()
+            return
         self.reference_task = asyncio.create_task(
             self.send_reference_message_periodically()
         )

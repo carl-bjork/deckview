@@ -168,6 +168,7 @@ def muted_sim_and_server():
     port = _free_port()
     sim = subprocess.Popen(
         [PY, f"{REPO}/tools/stagelinq_sim.py", "--loop",
+         "--name", "prime2-mute",
          "--mute-at", "4", "--disappear-at", "9999", "--track-change-every", "0",
          "--announce-to", "127.0.0.1",
          # distinct TCP ports: the module-scoped sim of the other fixture may
@@ -222,6 +223,7 @@ def mute_cycle_sim_and_server():
     port = _free_port()
     sim = subprocess.Popen(
         [PY, f"{REPO}/tools/stagelinq_sim.py", "--loop",
+         "--name", "prime2-cycle",
          "--mute-at", "4", "--unmute-at", "14",
          "--disappear-at", "9999", "--track-change-every", "0",
          "--announce-to", "127.0.0.1",
