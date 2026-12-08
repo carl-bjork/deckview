@@ -215,6 +215,7 @@
   .times {
     display: flex;
     align-items: baseline;
+    justify-content: space-between;
     gap: 0.5em;
     font-variant-numeric: tabular-nums;
     font-size: clamp(1rem, 2.8vmin, 1.6rem);
@@ -290,7 +291,7 @@
         <div class="times">
           <span class="t-elapsed" data-f="elapsed">-:--</span>
           <span class="t-remaining" data-f="remaining"></span>
-          <span class="t-total" data-f="total">/:--</span>
+          <span class="t-total" data-f="total">-:--</span>
         </div>
         <div class="progress"><div data-f="progress"></div></div>
       </div>
@@ -312,7 +313,7 @@
         <div class="times">
           <span class="t-elapsed" data-f="elapsed">-:--</span>
           <span class="t-remaining" data-f="remaining"></span>
-          <span class="t-total" data-f="total">/:--</span>
+          <span class="t-total" data-f="total">-:--</span>
         </div>
         <div class="progress"><div data-f="progress"></div></div>
       </div>
@@ -366,7 +367,7 @@ function renderDeck(card, d) {
   const rem = card.querySelector('[data-f="remaining"]');
   rem.textContent = (d.remaining_s !== null && d.remaining_s !== undefined && d.state !== "empty")
     ? "\u2212" + fmtTime(d.remaining_s) + " left" : "";
-  set("total", "/ " + fmtTime(d.total_s));
+  set("total", fmtTime(d.total_s));
 
   const bar = card.querySelector('[data-f="progress"]');
   bar.style.width = (d.progress !== null && d.progress !== undefined)
