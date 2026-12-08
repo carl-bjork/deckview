@@ -72,10 +72,10 @@ def test_library_index_and_lookup():
     wf = lib.lookup(
         network_path="net://abc/SIM (Internal)/Engine Library/Music/Sim/Vinyl Days.wav"
     )
-    assert wf is not None and len(wf) == 240
+    assert wf is not None and len(wf) == 1025
     # via /media TrackName form
     wf2 = lib.lookup(track_name="/media/SIM (Internal)/Engine Library/Music/Sim/Midnight Runner.wav")
-    assert wf2 is not None and len(wf2) == 240
+    assert wf2 is not None and len(wf2) == 1025
     # different tracks -> different waveforms
     assert wf != wf2
     # unknown track -> None

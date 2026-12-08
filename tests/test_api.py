@@ -115,20 +115,21 @@ def test_api_state_contract(sim_and_server):
 
 def test_waveform_in_snapshot(sim_and_server):
     """The sim serves a synthetic library over FileTransfer; once the client
-    has downloaded it, loaded decks must carry a downsampled 3-band waveform."""
+    has downloaded it, loaded decks must carry the full-resolution 3-band
+    waveform (the UI renders a sliding time window from these columns)."""
     base = sim_and_server
     snap = _wait_state(
         base,
         lambda s: s["device"]["online"]
         and all(
-            d["loaded"] and isinstance(d.get("waveform"), list) and len(d["waveform"]) == 240
+            d["loaded"] and isinstance(d.get("waveform"), list) and len(d["waveform"]) == 1025
             for d in s["decks"]
         ),
         timeout=25.0,
     )
     for d in snap["decks"]:
         assert d["loaded"] and isinstance(d.get("waveform"), list)
-        assert len(d["waveform"]) == 240
+        assert len(d["waveform"]) == 1025
         assert all(len(col) == 3 and all(0 <= v <= 255 for v in col) for col in d["waveform"])
 
 

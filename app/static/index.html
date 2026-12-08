@@ -360,10 +360,12 @@ function fmtBpm(b) {
 
 function cardEl(n) { return document.getElementById("card-" + n); }
 
-/* 3-band waveform (low/mid/high per column) with a playhead at progress. */
+/* 3-band waveform (low/mid/high per column) in a sliding time window
+   centered on the playhead, so the visible detail stays high-res. */
 const BAND_COLORS = ["#5b8def", "#34d399", "#fbbf24"];
+const WAVE_WINDOW_S = 15; // visible window width in seconds
 
-function drawWaveform(canvas, cols, progress) {
+function drawWaveform(canvas, cols, elapsedS, totalS) {
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
@@ -375,25 +377,42 @@ function drawWaveform(canvas, cols, progress) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   const n = cols.length;
+  if (!n) return;
   const mid = h / 2;
-  const playX = (progress || 0) * w;
-  for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1)) * w;
+
+  // window in track-seconds; fall back to the whole track if unknown/short
+  let winStart = 0, winEnd = null;
+  if (totalS && totalS > WAVE_WINDOW_S && elapsedS !== null && elapsedS !== undefined) {
+    winStart = Math.min(Math.max(elapsedS - WAVE_WINDOW_S / 2, 0), totalS - WAVE_WINDOW_S);
+    winEnd = winStart + WAVE_WINDOW_S;
+  } else {
+    totalS = null;
+  }
+  const frac = (s) => (totalS ? (s - winStart) / (winEnd - winStart) : s / (totalS || 1));
+  // map window to columns: column i covers time i/(n-1)*total
+  const i0 = Math.max(0, Math.floor((winStart / (totalS || winEnd || 1)) * (n - 1)));
+  const i1 = Math.min(n - 1, Math.ceil(((winEnd !== null ? winEnd : (totalS || 0)) / (totalS || 1)) * (n - 1)));
+  const visN = Math.max(1, i1 - i0 + 1);
+  const playX = totalS ? Math.min(Math.max(frac(elapsedS || 0), 0), 1) * w : 0;
+
+  for (let k = 0; k < visN; k++) {
+    const i = i0 + k;
+    const x = (k / (visN - 1 || 1)) * w;
     const played = x <= playX;
     ctx.globalAlpha = played ? 1.0 : 0.35;
     const col = cols[i];
+    const bw = w / visN + 1;
     for (let b = 0; b < 3; b++) {
       const v = col[b] / 255;
       if (v <= 0) continue;
       const bh = v * mid;
-      const bw = w / n + 1;
       // bands stacked outward from the center: low innermost, high outermost
       ctx.fillStyle = BAND_COLORS[b];
       ctx.fillRect(x, mid - bh, bw, bh * 2);
     }
   }
   ctx.globalAlpha = 1;
-  if (progress !== null && progress !== undefined && progress > 0) {
+  if (playX > 0) {
     ctx.fillStyle = "rgba(232, 234, 237, 0.85)";
     ctx.fillRect(playX - 1, 0, 2, h);
   }
@@ -432,7 +451,7 @@ function renderDeck(card, d) {
     wave.getContext("2d").clearRect(0, 0, wave.width, wave.height);
   } else {
     wave.style.display = "block";
-    drawWaveform(wave, d.waveform, d.progress);
+    drawWaveform(wave, d.waveform, d.elapsed_s, d.total_s);
   }
 }
 

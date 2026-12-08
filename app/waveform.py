@@ -26,8 +26,10 @@ import zlib
 
 logger = logging.getLogger("deckview.waveform")
 
-# Number of waveform columns sent to the UI (downsampled by max-pooling).
-UI_COLUMNS = 240
+# The overview waveform has ~1025 columns for the whole track; we send all of
+# them and let the UI render a sliding time window (the only resolution the
+# player provides — the detailed per-sample data is not exposed).
+UI_COLUMNS = 1025
 
 _OVERVIEW_HEADER_LEN = 24
 _DB_CANDIDATES = ("Engine Library/Database2/m.db", "Engine Library/m.db")
@@ -142,7 +144,7 @@ class WaveformLibrary:
         network_path: str | None = None,
         track_name: str | None = None,
     ) -> list[list[int]] | None:
-        """Return downsampled waveform columns for a loaded track, or None."""
+        """Return full-resolution waveform columns for a loaded track, or None."""
         if not self.loaded:
             return None
         blob = None
@@ -156,4 +158,4 @@ class WaveformLibrary:
                     break
         if blob is None:
             return None
-        return downsample(decode_overview_waveform(blob))
+        return [list(c) for c in decode_overview_waveform(blob)]
