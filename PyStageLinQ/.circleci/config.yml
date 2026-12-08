@@ -1,0 +1,95 @@
+version: 2.1
+
+orbs:
+  python: circleci/python@4.0.0
+  codecov: codecov/codecov@6.0.0
+
+jobs:
+  build:
+    docker:
+      - image: cimg/python:3.14.6
+
+    resource_class: small
+    steps:
+      - checkout
+      - python/install-packages:
+          pkg-manager: pip
+          pip-dependency-file: build_requirements.txt
+      - run:
+          name: Build library
+          command: python3 -m build
+      - store_artifacts:
+          path: dist/
+
+  unittest:
+    docker:
+      - image: cimg/python:3.14.2
+
+    resource_class: small
+    steps:
+      - checkout
+      - python/install-packages:
+          pkg-manager: pip
+          pip-dependency-file: test_requirements.txt
+
+      - run:
+          name: run unittests
+          command: pytest --cov-report html --cov=PyStageLinQ --cov-branch -v --junitxml=tests/results/unit/results.xml
+
+      - codecov/upload
+
+      - store_artifacts:
+          path: htmlcov/
+
+      - store_test_results:
+          path: tests/results
+
+
+  build-and-publish:
+    docker:
+      - image: cimg/python:3.14.2
+
+    resource_class: small
+
+    steps:
+      - checkout
+      - python/install-packages:
+          pkg-manager: pip
+          pip-dependency-file: build_requirements.txt
+      - run:
+          name: build and publish release
+          command: bash make_release.sh ${PyPiToken}
+      - store_artifacts:
+          path: dist/
+
+workflows:
+  commit:
+    jobs:
+      - unittest:
+          filters:
+            tags:
+              ignore:
+                /^[0-9]+(\.[0-9]+)*$/
+              
+      - build:
+          requires:
+            - unittest
+          filters:
+            tags:
+              ignore:
+                /^[0-9]+(\.[0-9]+)*$/
+            branches:
+              only:
+                - main
+
+  release:
+    jobs:
+      - build-and-publish:
+          filters:
+            tags:
+              only:
+                /^\d+(\.\d+){2}(\.dev\d+)$/
+            branches:
+              ignore: /.*/
+          context:
+            PyPi

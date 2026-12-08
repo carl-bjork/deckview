@@ -1,0 +1,4 @@
+prototype/
+.scratch/
+__pycache__/
+*.pyc
