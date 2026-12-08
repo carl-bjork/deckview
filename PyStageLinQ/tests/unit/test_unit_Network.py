@@ -805,3 +805,41 @@ def test_decode_multiframe_decoding_too_short(dummy_stagelinq_service, monkeypat
     assert service_announcement_mock.decode_frame.call_count == 1
     assert service_announcement_mock.get.call_count == 0
     assert service_announcement_mock.get_len.call_count == 0
+
+def test_set_device_token_accepts_token_object(dummy_stagelinq_service, token_dummy):
+    # Deterministic repro of the discovery-killing TypeError: decoded service
+    # announcement frames carry a StageLinQToken object, not bytes.
+    test_frame = PyStageLinQ.DataClasses.StageLinQServiceAnnouncementData(
+        token_dummy, "StateMap", 1337
+    )
+
+    dummy_stagelinq_service._set_device_token(test_frame)
+
+    assert dummy_stagelinq_service.DeviceToken.get_token() == token_dummy.get_token()
+
+
+def test_set_device_token_accepts_int(dummy_stagelinq_service, token_dummy):
+    token_value = token_dummy.get_token()
+    test_frame = PyStageLinQ.DataClasses.StageLinQServiceRequestService(token_value)
+
+    dummy_stagelinq_service._set_device_token(test_frame)
+
+    assert dummy_stagelinq_service.DeviceToken.get_token() == token_value
+
+
+def test_set_device_token_accepts_bytes(dummy_stagelinq_service, token_dummy):
+    token_value = token_dummy.get_token()
+    test_frame = PyStageLinQ.DataClasses.StageLinQServiceRequestService(
+        token_value.to_bytes(16, "big")
+    )
+
+    dummy_stagelinq_service._set_device_token(test_frame)
+
+    assert dummy_stagelinq_service.DeviceToken.get_token() == token_value
+
+
+def test_set_device_token_rejects_invalid_type(dummy_stagelinq_service):
+    test_frame = PyStageLinQ.DataClasses.StageLinQServiceRequestService("not-a-token")
+
+    with pytest.raises(TypeError):
+        dummy_stagelinq_service._set_device_token(test_frame)

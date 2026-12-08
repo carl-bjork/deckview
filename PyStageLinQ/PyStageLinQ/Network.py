@@ -183,8 +183,21 @@ class StageLinQService:
         ):
             if self.DeviceToken.get_token() == 0:
                 self.DeviceToken.set_token(
-                    int.from_bytes(data_class.Token, byteorder="big")
+                    self._token_to_int(data_class.Token)
                 )
+
+    @staticmethod
+    def _token_to_int(token: Any) -> int:
+        """Accept a StageLinQToken object, raw bytes, or an int and return the int value."""
+        if isinstance(token, Token.StageLinQToken):
+            return token.get_token()
+        if isinstance(token, (bytes, bytearray)):
+            return int.from_bytes(token, byteorder="big")
+        if isinstance(token, int):
+            return token
+        raise TypeError(
+            f"Token must be a StageLinQToken, bytes, or int, got {type(token)}"
+        )
 
     async def send_reference_message_periodically(self) -> None:
         while self.get_loop_condition():

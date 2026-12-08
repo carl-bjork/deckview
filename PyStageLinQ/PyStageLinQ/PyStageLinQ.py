@@ -189,7 +189,13 @@ class PyStageLinQ:
         time to execute. This function shall be called once the PyStageLinQ object has been initialized.
         """
         logger.debug(f"Starting in asyncio mode.")
-        self._start_stagelinq()
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = asyncio.get_event_loop()
+        task = loop.create_task(self._start_stagelinq())
+        self.tasks.add(task)
+        return task
 
     def _stop(self):
         logger.info(f"Stop requested, trying graceful shutdown")

@@ -4,6 +4,8 @@ from PyStageLinQ.ErrorCodes import *
 from unittest.mock import AsyncMock, Mock, MagicMock
 
 import random
+import asyncio
+import warnings
 
 name = "unittest"
 
@@ -89,14 +91,20 @@ def test_start_standalone(dummy_pystagelinq, monkeypatch):
     run_mock.assert_called_once_with(start_stagelinq_mock(standalone=True))
 
 
-def test_start(dummy_pystagelinq, monkeypatch):
-    start_stagelinq_mock = Mock()
+@pytest.mark.asyncio
+async def test_start(dummy_pystagelinq, monkeypatch):
+    started = asyncio.Event()
 
-    monkeypatch.setattr(dummy_pystagelinq, "_start_stagelinq", start_stagelinq_mock)
+    async def fake_start(standalone=False):
+        started.set()
 
-    dummy_pystagelinq.start()
+    monkeypatch.setattr(dummy_pystagelinq, "_start_stagelinq", fake_start)
 
-    start_stagelinq_mock.assert_called_once_with()
+    task = dummy_pystagelinq.start()
+
+    assert task in dummy_pystagelinq.tasks
+    await asyncio.wait_for(started.wait(), timeout=1)
+    task.cancel()
 
 
 def test_internal_stop(dummy_pystagelinq, monkeypatch):
@@ -945,3 +953,23 @@ def test___del__(dummy_pystagelinq, monkeypatch):
 
     stop_mock.assert_called_once_with()
     stop_all_tasks_mock.assert_called_once_with()
+
+
+@pytest.mark.asyncio
+async def test_start_schedules_startup_coroutine(dummy_pystagelinq, monkeypatch):
+    # Repro of the asyncio-mode no-op: start() must actually schedule
+    # _start_stagelinq() instead of creating a never-awaited coroutine.
+    started = asyncio.Event()
+
+    async def fake_start(standalone=False):
+        started.set()
+
+    monkeypatch.setattr(dummy_pystagelinq, "_start_stagelinq", fake_start)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        task = dummy_pystagelinq.start()
+
+    assert task in dummy_pystagelinq.tasks
+    await asyncio.wait_for(started.wait(), timeout=1)
+    task.cancel()
