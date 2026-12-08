@@ -58,6 +58,12 @@ class StageLinQService:
 
         self.remaining_data = None
 
+        # Liveness: refreshed on every discovery announcement from this
+        # device; a device that stops announcing is considered lost even if
+        # its TCP connection is still half-open (e.g. cable pulled).
+        self.last_seen = time.time()
+        self._lost_notified = False
+
         self._last_reference_reply = 0.0
 
         self.debug = []

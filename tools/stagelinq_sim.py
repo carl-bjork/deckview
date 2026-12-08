@@ -102,6 +102,9 @@ class SimDevice:
             n: Deck(n, *PLAYLISTS[n][0]) for n in (1, 2)
         }
         self.online = True
+        # mute = stop UDP discovery announcements but keep TCP open, to
+        # simulate a cable pull (half-open TCP, no announcements)
+        self.muted = False
         self.statemap_writers = []
         self.beatinfo_writers = []
         self.main_writers = []
@@ -133,7 +136,7 @@ class SimDevice:
         )
         target = (self.args.announce_to, DISCOVERY_PORT)
         while True:
-            if self.online:
+            if self.online and not self.muted:
                 try:
                     transport.sendto(self.discovery_frame(), target)
                 except OSError as e:
@@ -525,6 +528,13 @@ class SimDevice:
             self.online = True
             print("[sim] REAPPEARING (broadcasting again)", flush=True)
 
+        def mute():
+            # cable-pull simulation: announcements stop, TCP stays open
+            self.muted = True
+            print("[sim] MUTED (no broadcasts, TCP still open)", flush=True)
+
+        if a.mute_at > 0:
+            events.append((a.mute_at, mute))
         if a.disappear_at > 0:
             events.append((a.disappear_at, disappear))
         if a.reappear_at > 0 and a.disappear_at > 0:
@@ -571,6 +581,9 @@ def main():
     parser.add_argument("--deck2-play-at", type=float, default=20)
     parser.add_argument("--deck2-pause-at", type=float, default=40)
     parser.add_argument("--deck2-resume-at", type=float, default=60)
+    parser.add_argument("--mute-at", type=float, default=0,
+                        help="after N seconds, stop discovery broadcasts but keep "
+                        "TCP open (simulates a pulled cable; 0 = never)")
     parser.add_argument("--disappear-at", type=float, default=90)
     parser.add_argument("--reappear-at", type=float, default=110)
     parser.add_argument("--loop", action="store_true", help="loop tracks instead of stopping at track end")

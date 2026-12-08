@@ -139,6 +139,13 @@ class PyStageLinQ:
     REQUESTSERVICEPORT = 0  # If set to anything but 0 other StageLinQ devices will try to request services at said port
     StageLinQ_discovery_port = 51337
 
+    # A registered device that sends no discovery announcement for this many
+    # seconds is considered lost. A physically disconnected device (cable
+    # pulled) leaves its TCP connections half-open, which does not reliably
+    # raise a socket error, but its periodic UDP announcements do stop.
+    DEVICE_LOST_TIMEOUT_S = 5.0
+    WATCHDOG_INTERVAL_S = 1.0
+
     _loopcondition = True
 
     def __init__(
@@ -302,6 +309,10 @@ class PyStageLinQ:
                         discovery_frame.get()
                     )
                     if device_registered is True:
+                        # Re-announcement from a known device: refresh its
+                        # liveness timestamp so the watchdog does not
+                        # consider it lost while it is still announcing.
+                        self.device_list.touch_device(discovery_frame.get())
                         continue
 
                     logger.info(f"Found new StageLinq device at IP {device_ip}")
@@ -332,6 +343,7 @@ class PyStageLinQ:
         for task in service_tasks:
             self.tasks.add(task)
         self.device_list.register_device(stagelinq_device)
+        stagelinq_device.last_seen = time.time()
         logging.debug(f"Device found! Name: {stagelinq_device.device_name}")
         await stagelinq_device.wait_for_services(timeout=1)
         if self.new_device_found_callback is not None:
@@ -414,6 +426,7 @@ class PyStageLinQ:
             await asyncio.sleep(0.1)
 
         self.tasks.add(asyncio.create_task(self._py_stagelinq_strapper()))
+        self.tasks.add(asyncio.create_task(self._device_watchdog()))
 
         if standalone:
             await self._wait_for_exit()
@@ -472,9 +485,37 @@ class PyStageLinQ:
                 return
             await asyncio.sleep(1)
 
+    def _check_stale_devices(self) -> None:
+        """Mark registered devices as lost when their discovery announcements
+        have stopped arriving (e.g. cable pulled). The half-open TCP service
+        connection is closed so its receive loop winds down too."""
+        for service in self.device_list.stale_devices(self.DEVICE_LOST_TIMEOUT_S):
+            logger.info(
+                f"No discovery announcements from {service.device_name} at {service.Ip} "
+                f"for over {self.DEVICE_LOST_TIMEOUT_S}s, considering device lost."
+            )
+            service._loopcondition = False
+            if getattr(service, "writer", None) is not None:
+                try:
+                    service.writer.close()
+                except Exception:
+                    pass
+            self._on_service_lost(service)
+
+    async def _device_watchdog(self) -> None:
+        while self.get_loop_condition():
+            self._check_stale_devices()
+            await asyncio.sleep(self.WATCHDOG_INTERVAL_S)
+
     def _on_service_lost(self, service: StageLinQService) -> None:
         """Called when the connection to a device is lost: deregister it so that
-        its next discovery announcement registers it again (reconnect)."""
+        its next discovery announcement registers it again (reconnect).
+
+        Idempotent: the watchdog and a late socket error can both detect the
+        same loss, but the callback must fire only once per registration."""
+        if getattr(service, "_lost_notified", False) is True:
+            return
+        service._lost_notified = True
         logger.info(
             f"Lost connection to StageLinq device {service.device_name} at {service.Ip}. "
             f"It will be re-discovered if it reappears."

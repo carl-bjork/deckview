@@ -1,5 +1,6 @@
 import pytest
 import random
+import time
 
 import PyStageLinQ.Device
 import PyStageLinQ.Network
@@ -189,3 +190,30 @@ def test_deregister_device_by_name_and_port(DeviceList, dummy_device, discovery_
 
     assert DeviceList.deregister_device(other) is True
     assert DeviceList.device_list == []
+
+def test_touch_device_refreshes_last_seen(DeviceList):
+    from types import SimpleNamespace
+    svc = SimpleNamespace(device_name="AAAA", Port=1234, last_seen=time.time() - 100)
+    DeviceList.device_list.append(svc)
+    frame = SimpleNamespace(DeviceName="AAAA", ReqServicePort=1234)
+
+    assert DeviceList.touch_device(frame) is True
+    assert time.time() - svc.last_seen < 5
+
+
+def test_touch_device_unknown_device_returns_false(DeviceList):
+    from types import SimpleNamespace
+    frame = SimpleNamespace(DeviceName="ZZZZ", ReqServicePort=9999)
+
+    assert DeviceList.touch_device(frame) is False
+
+
+def test_stale_devices_returns_only_silent_devices(DeviceList):
+    from types import SimpleNamespace
+    stale = SimpleNamespace(device_name="AAAA", Port=1, last_seen=time.time() - 100)
+    fresh = SimpleNamespace(device_name="BBBB", Port=2, last_seen=time.time())
+    DeviceList.device_list.extend([stale, fresh])
+
+    result = DeviceList.stale_devices(timeout=5.0)
+
+    assert result == [stale]

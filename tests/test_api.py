@@ -158,3 +158,58 @@ def test_index_page_served(sim_and_server):
     assert "deckview" in html
     assert 'id="card-1"' in html and 'id="card-2"' in html
     assert "/events" in html
+
+
+@pytest.fixture(scope="module")
+def muted_sim_and_server():
+    """Sim that goes silent (no discovery broadcasts, TCP kept open) after
+    ~4 s: the cable-pull scenario. The dashboard must mark the device
+    offline even though no TCP error ever arrives."""
+    port = _free_port()
+    sim = subprocess.Popen(
+        [PY, f"{REPO}/tools/stagelinq_sim.py", "--loop",
+         "--mute-at", "4", "--disappear-at", "9999", "--track-change-every", "0",
+         "--announce-to", "127.0.0.1",
+         # distinct TCP ports: the module-scoped sim of the other fixture may
+         # still be alive (same-scope fixtures overlap), and 51338 would clash
+         "--service-port", "51438", "--statemap-port", "51439",
+         "--beatinfo-port", "51440"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    server = subprocess.Popen(
+        [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(port),
+         "--bind-interface", "lo"],
+        cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        base = f"http://127.0.0.1:{port}"
+        deadline = time.monotonic() + 20
+        snap = None
+        while time.monotonic() < deadline:
+            snap = _wait_http(f"{base}/api/state", timeout=5)
+            if snap["device"]["online"]:
+                break
+            time.sleep(0.5)
+        assert snap is not None and snap["device"]["online"], \
+            "dashboard never came online against the simulator"
+        yield base
+    finally:
+        server.terminate()
+        sim.terminate()
+        server.wait(timeout=5)
+        sim.wait(timeout=5)
+
+
+def test_device_marked_offline_when_announcements_stop(muted_sim_and_server):
+    """Cable-pull regression: TCP stays half-open (no socket error), only the
+    UDP discovery announcements stop. The watchdog must flip online->false."""
+    base = muted_sim_and_server
+    deadline = time.monotonic() + 20  # mute at 4s + 5s watchdog timeout + margin
+    snap = None
+    while time.monotonic() < deadline:
+        snap = _wait_http(f"{base}/api/state", timeout=5)
+        if not snap["device"]["online"]:
+            break
+        time.sleep(0.5)
+    assert snap is not None and snap["device"]["online"] is False, \
+        "device still reported online after announcements stopped"

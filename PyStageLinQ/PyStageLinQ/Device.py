@@ -1,3 +1,5 @@
+import time
+
 from . import DataClasses
 from . import Network
 
@@ -50,3 +52,31 @@ class DeviceList:
                     return True
 
         return False
+
+    def _matches(self, device, discovery_frame) -> bool:
+        return (
+            discovery_frame.DeviceName == device.device_name
+            and discovery_frame.ReqServicePort == device.Port
+        )
+
+    def touch_device(self, discovery_frame: DataClasses.StageLinQDiscoveryData) -> bool:
+        """Refresh the last-seen timestamp of an already-registered device.
+
+        StageLinQ devices re-announce themselves periodically over UDP; each
+        announcement is proof the device is still on the network.
+        """
+        for device in self.device_list:
+            if self._matches(device, discovery_frame):
+                device.last_seen = time.time()
+                return True
+        return False
+
+    def stale_devices(self, timeout: float, now: float | None = None) -> list:
+        """Registered devices whose last discovery announcement is older than
+        ``timeout`` seconds (i.e. presumably gone from the network)."""
+        now = time.time() if now is None else now
+        return [
+            device
+            for device in self.device_list
+            if now - getattr(device, "last_seen", now) > timeout
+        ]

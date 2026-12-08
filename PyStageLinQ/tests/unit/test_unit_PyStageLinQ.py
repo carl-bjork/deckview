@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, Mock, MagicMock
 
 import random
 import asyncio
+import time
 import warnings
 
 name = "unittest"
@@ -616,11 +617,17 @@ async def test_start_stagelinq(dummy_pystagelinq, monkeypatch):
         dummy_pystagelinq, "_py_stagelinq_strapper", _py_stagelinq_strapper_mock
     )
 
+    _device_watchdog_mock = Mock()
+    monkeypatch.setattr(
+        dummy_pystagelinq, "_device_watchdog", _device_watchdog_mock
+    )
+
     await dummy_pystagelinq._start_stagelinq()
 
-    assert create_task_mock.call_count == 2
+    assert create_task_mock.call_count == 3
     create_task_mock.assert_any_call(_periodic_announcement_mock.return_value)
-    create_task_mock.assert_called_with(_py_stagelinq_strapper_mock.return_value)
+    create_task_mock.assert_any_call(_py_stagelinq_strapper_mock.return_value)
+    create_task_mock.assert_any_call(_device_watchdog_mock.return_value)
 
 
 @pytest.mark.asyncio
@@ -668,14 +675,20 @@ async def test_start_stagelinq_standalone(dummy_pystagelinq, monkeypatch):
         dummy_pystagelinq, "_py_stagelinq_strapper", _py_stagelinq_strapper_mock
     )
 
+    _device_watchdog_mock = Mock()
+    monkeypatch.setattr(
+        dummy_pystagelinq, "_device_watchdog", _device_watchdog_mock
+    )
+
     wait_for_exit_mock = AsyncMock()
     monkeypatch.setattr(dummy_pystagelinq, "_wait_for_exit", wait_for_exit_mock)
 
     await dummy_pystagelinq._start_stagelinq(standalone=True)
 
-    assert create_task_mock.call_count == 2
+    assert create_task_mock.call_count == 3
     create_task_mock.assert_any_call(_periodic_announcement_mock.return_value)
-    create_task_mock.assert_called_with(_py_stagelinq_strapper_mock.return_value)
+    create_task_mock.assert_any_call(_py_stagelinq_strapper_mock.return_value)
+    create_task_mock.assert_any_call(_device_watchdog_mock.return_value)
     wait_for_exit_mock.assert_called_once_with()
 
 
@@ -1087,3 +1100,61 @@ def test_discovery_socket_pinned_to_bind_device(monkeypatch, dummy_PyStageLinQ_n
     # explicit bind_device wins over the per-interface device name
     assert (real_socket.SOL_SOCKET, real_socket.SO_BINDTODEVICE, b"lo\0") in sockopts
     assert (real_socket.SOL_SOCKET, real_socket.SO_REUSEADDR, 1) in sockopts
+
+def test_on_service_lost_fires_callback_only_once(dummy_pystagelinq):
+    lost = Mock()
+    dummy_pystagelinq.device_lost_callback = lost
+    service = Mock()
+    service.device_name = "PRIME2"
+    service.Port = 1234
+    service.Ip = "10.0.0.5"
+    service._lost_notified = False
+    dummy_pystagelinq.device_list.device_list.append(service)
+
+    dummy_pystagelinq._on_service_lost(service)
+    dummy_pystagelinq._on_service_lost(service)
+
+    lost.assert_called_once_with("10.0.0.5")
+    assert dummy_pystagelinq.device_list.device_list == []
+
+
+def test_check_stale_devices_marks_silent_device_lost(dummy_pystagelinq):
+    lost = Mock()
+    dummy_pystagelinq.device_lost_callback = lost
+    stale = Mock()
+    stale.device_name = "PRIME2"
+    stale.Port = 1234
+    stale.Ip = "10.0.0.5"
+    stale._lost_notified = False
+    stale.last_seen = time.time() - dummy_pystagelinq.DEVICE_LOST_TIMEOUT_S - 1
+    fresh = Mock()
+    fresh.device_name = "SC5000"
+    fresh.Port = 4321
+    fresh.Ip = "10.0.0.6"
+    fresh._lost_notified = False
+    fresh.last_seen = time.time()
+    dummy_pystagelinq.device_list.device_list.extend([stale, fresh])
+
+    dummy_pystagelinq._check_stale_devices()
+
+    lost.assert_called_once_with("10.0.0.5")
+    assert dummy_pystagelinq.device_list.device_list == [fresh]
+    assert stale._loopcondition is False
+    stale.writer.close.assert_called_once_with()
+
+
+def test_check_stale_devices_keeps_announcing_device(dummy_pystagelinq):
+    lost = Mock()
+    dummy_pystagelinq.device_lost_callback = lost
+    fresh = Mock()
+    fresh.device_name = "PRIME2"
+    fresh.Port = 1234
+    fresh.Ip = "10.0.0.5"
+    fresh._lost_notified = False
+    fresh.last_seen = time.time()
+    dummy_pystagelinq.device_list.device_list.append(fresh)
+
+    dummy_pystagelinq._check_stale_devices()
+
+    lost.assert_not_called()
+    assert dummy_pystagelinq.device_list.device_list == [fresh]
