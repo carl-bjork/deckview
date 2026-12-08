@@ -116,17 +116,16 @@
   .card.paused  { border-left-color: var(--paused); }
   .card.empty   { border-left-color: var(--empty); }
 
-  .card-top {
+  .card-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 0.6rem;
-    min-height: 0;
+    flex: 0 0 auto;
   }
   .deck-label {
     font-weight: 700;
     color: var(--muted);
     font-size: clamp(0.8rem, 2vh, 1.1rem);
-    flex: 0 0 auto;
   }
   .led {
     width: clamp(10px, 1.6vmin, 14px);
@@ -134,7 +133,6 @@
     border-radius: 50%;
     background: #2a2f36;
     flex: 0 0 auto;
-    align-self: center;
     transition: background 300ms ease, box-shadow 300ms ease;
   }
   .card.playing .led.beat {
@@ -144,7 +142,8 @@
 
   .track {
     min-width: 0;
-    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: clamp(0.3rem, 1vmin, 0.6rem);
   }
   .title {
     font-size: clamp(1.25rem, 4.2vmin, 2.6rem);
@@ -168,7 +167,7 @@
   .card.empty .title { color: var(--muted); font-weight: 600; }
 
   .bpm {
-    flex: 0 0 auto;
+    margin-left: auto;
     text-align: right;
     color: var(--accent);
     font-weight: 800;
@@ -277,14 +276,14 @@
 
   <main>
     <section class="card empty" id="card-1">
-      <div class="card-top">
+      <div class="card-head">
         <span class="deck-label">DECK 1</span>
         <span class="led"></span>
-        <div class="track">
-          <div class="title" data-f="title">No track loaded</div>
-          <div class="artist" data-f="artist"></div>
-        </div>
         <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
+      </div>
+      <div class="track">
+        <div class="title" data-f="title">No track loaded</div>
+        <div class="artist" data-f="artist"></div>
       </div>
       <div class="card-bottom">
         <span class="state-pill" data-f="state">EMPTY</span>
@@ -299,14 +298,14 @@
     </section>
 
     <section class="card empty" id="card-2">
-      <div class="card-top">
+      <div class="card-head">
         <span class="deck-label">DECK 2</span>
         <span class="led"></span>
-        <div class="track">
-          <div class="title" data-f="title">No track loaded</div>
-          <div class="artist" data-f="artist"></div>
-        </div>
         <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
+      </div>
+      <div class="track">
+        <div class="title" data-f="title">No track loaded</div>
+        <div class="artist" data-f="artist"></div>
       </div>
       <div class="card-bottom">
         <span class="state-pill" data-f="state">EMPTY</span>
