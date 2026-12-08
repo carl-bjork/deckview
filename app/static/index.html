@@ -167,15 +167,14 @@
   .card.empty .title { color: var(--muted); font-weight: 600; }
 
   .bpm {
-    margin-left: auto;
-    text-align: right;
+    margin-top: clamp(0.3rem, 1.2vmin, 0.7rem);
     color: var(--accent);
     font-weight: 800;
-    font-size: clamp(1.4rem, 4.5vmin, 2.8rem);
+    font-size: clamp(2rem, 6.5vmin, 4rem);
     font-variant-numeric: tabular-nums;
     line-height: 1;
   }
-  .bpm small { display: block; color: var(--muted); font-size: 0.45em; font-weight: 600; letter-spacing: 0.08em; }
+  .bpm small { font-size: 0.32em; color: var(--muted); font-weight: 600; letter-spacing: 0.12em; margin-left: 0.3em; }
 
   /* ---------- bottom block: state pill, time row, progress ---------- */
   .card-bottom {
@@ -260,7 +259,7 @@
   @media (max-height: 620px) {
     .title { font-size: clamp(1rem, 5vh, 1.6rem); -webkit-line-clamp: 2; }
     .artist { font-size: clamp(0.8rem, 3vh, 1.1rem); }
-    .bpm { font-size: clamp(1.1rem, 5vh, 1.8rem); }
+    .bpm { font-size: clamp(1.5rem, 7vh, 2.6rem); }
     .times { font-size: clamp(0.85rem, 3.4vh, 1.2rem); }
     header h1 { font-size: 0.95rem; }
   }
@@ -279,11 +278,11 @@
       <div class="card-head">
         <span class="deck-label">DECK 1</span>
         <span class="led"></span>
-        <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
       <div class="track">
         <div class="title" data-f="title">No track loaded</div>
         <div class="artist" data-f="artist"></div>
+        <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
       <div class="card-bottom">
         <span class="state-pill" data-f="state">EMPTY</span>
@@ -301,11 +300,11 @@
       <div class="card-head">
         <span class="deck-label">DECK 2</span>
         <span class="led"></span>
-        <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
       <div class="track">
         <div class="title" data-f="title">No track loaded</div>
         <div class="artist" data-f="artist"></div>
+        <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
       <div class="card-bottom">
         <span class="state-pill" data-f="state">EMPTY</span>
