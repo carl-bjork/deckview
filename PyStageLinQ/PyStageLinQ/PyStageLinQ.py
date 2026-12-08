@@ -148,6 +148,7 @@ class PyStageLinQ:
         ],
         name: str = "Hello StageLinQ World",
         ip=None,
+        device_lost_callback: Callable[[str], None] = None,
     ):
         self.name = name
         self.OwnToken = StageLinQToken()
@@ -172,6 +173,7 @@ class PyStageLinQ:
         self.active_services = []
 
         self.new_device_found_callback = new_device_found_callback
+        self.device_lost_callback = device_lost_callback
 
         logger.debug(f"Initialized!")
 
@@ -456,6 +458,8 @@ class PyStageLinQ:
             f"It will be re-discovered if it reappears."
         )
         self.device_list.deregister_device(service)
+        if self.device_lost_callback is not None:
+            self.device_lost_callback(service.Ip)
 
     def stop(self):
         self._loopcondition = False

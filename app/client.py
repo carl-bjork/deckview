@@ -1,0 +1,164 @@
+"""StagelinQ client wiring for deckview.
+
+Standalone: consumes only the fixed PyStageLinQ library, no code shared with
+the prototype CLI monitor. Autodetects the PRIME 2 via UDP broadcast discovery
+(no configured IP), subscribes to StateMap and BeatInfo, and maintains the
+deck model. Every BeatInfo frame and StateMap change triggers on_update with
+a fresh snapshot dict (beat-driven push; the 1 Hz heartbeat lives in
+server.py).
+"""
+from __future__ import annotations
+
+import logging
+import time
+
+from PyStageLinQ.PyStageLinQ import PyStageLinQ
+from PyStageLinQ import EngineServices
+from PyStageLinQ.DataClasses import StageLinQStateMapData
+
+from .model import DECKS, DeckState, build_snapshot
+
+logger = logging.getLogger("deckview")
+
+# StateMap paths subscribed per deck (technician-facing subset).
+STATEMAP_PATHS = [
+    "/Engine/Deck{n}/CurrentBPM",
+    "/Engine/Deck{n}/Play",
+    "/Engine/Deck{n}/Speed",
+    "/Engine/Deck{n}/SyncMode",
+    "/Engine/Deck{n}/Track/SongLoaded",
+    "/Engine/Deck{n}/Track/SongName",
+    "/Engine/Deck{n}/Track/ArtistName",
+    "/Engine/Deck{n}/Track/TrackLength",
+]
+
+
+def _deck_number(path: str) -> int | None:
+    for n in DECKS:
+        if f"/Deck{n}/" in path:
+            return n
+    return None
+
+
+def _as_float(value) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_int(value) -> int | None:
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
+class DeckViewClient:
+    def __init__(self, name: str = "deckview", on_update=None):
+        self.decks = {n: DeckState(deck=n) for n in DECKS}
+        self.device = {"name": None, "ip": None, "online": False}
+        self.on_update = on_update
+        self.pylq = PyStageLinQ(
+            new_device_found_callback=self._device_found,
+            name=name,
+            device_lost_callback=self._device_lost,
+        )
+
+    def start(self) -> None:
+        self.pylq.start()
+
+    def stop(self) -> None:
+        self.pylq.stop()
+
+    def snapshot(self, kind: str = "snapshot") -> dict:
+        return build_snapshot(self.device, self.decks, kind=kind)
+
+    def _broadcast(self, kind: str) -> None:
+        if self.on_update is not None:
+            self.on_update(self.snapshot(kind=kind))
+
+    # ------------------------------------------------------------ callbacks
+
+    def _device_found(self, ip, discovery_frame, service_list) -> None:
+        self.device = {
+            "name": discovery_frame.device_name,
+            "ip": ip,
+            "online": True,
+        }
+        logger.info("Device found: %s @ %s", discovery_frame.device_name, ip)
+
+        state_map = next((s for s in service_list if s.service == "StateMap"), None)
+        beat_info = next((s for s in service_list if s.service == "BeatInfo"), None)
+
+        if state_map is not None:
+            sub_list = {p.format(n=n): p.format(n=n) for n in DECKS for p in STATEMAP_PATHS}
+            self.pylq.subscribe_to_statemap(state_map, sub_list, self._statemap_data)
+            logger.info("Subscribed to StateMap (%d parameters)", len(sub_list))
+        else:
+            logger.warning("Device offers no StateMap service")
+
+        if beat_info is not None:
+            self.pylq.subscribe_to_beatinfo(beat_info, self._beatinfo_data)
+            logger.info("Subscribed to BeatInfo")
+        else:
+            logger.warning("Device offers no BeatInfo service")
+
+        self._broadcast("device_online")
+
+    def _device_lost(self, ip: str) -> None:
+        if self.device.get("ip") == ip or self.device.get("online"):
+            self.device["online"] = False
+            logger.info("Device lost: %s", ip)
+            self._broadcast("device_offline")
+
+    def _statemap_data(self, states) -> None:
+        changed = False
+        for state in states:
+            if not isinstance(state, StageLinQStateMapData):
+                continue
+            deck_no = _deck_number(state.ParameterName or "")
+            if deck_no is None:
+                continue
+            deck = self.decks[deck_no]
+            name = state.ParameterName
+            value = state.ParameterValue
+            changed = True
+            if name.endswith("/Play"):
+                deck.playing = bool(_as_int(value))
+            elif name.endswith("/Speed"):
+                deck.speed = _as_float(value)
+            elif name.endswith("/SyncMode"):
+                deck.sync = bool(_as_int(value))
+            elif name.endswith("/SongLoaded"):
+                deck.loaded = bool(_as_int(value))
+            elif name.endswith("/SongName") or name.endswith("/TrackName"):
+                deck.title = value or None
+                deck.loaded = deck.loaded or bool(deck.title)
+            elif name.endswith("/ArtistName"):
+                deck.artist = value or None
+            elif name.endswith("/TrackLength"):
+                deck.track_length_s = _as_float(value)
+            elif name.endswith("/CurrentBPM") and not name.endswith("/Track/CurrentBPM"):
+                # deck-level CurrentBPM is already pitch-adjusted; the
+                # /Track/CurrentBPM variant is the raw track BPM (pitch is
+                # applied separately via Speed), so don't double-count it.
+                bpm = _as_float(value)
+                if bpm:
+                    deck.bpm = bpm
+        if changed:
+            self._broadcast("statemap")
+
+    def _beatinfo_data(self, info) -> None:
+        now = time.monotonic()
+        for n, deck_beat in ((1, info.deck1), (2, info.deck2)):
+            if deck_beat is None:
+                continue
+            deck = self.decks[n]
+            if deck_beat.currentBPM:
+                deck.bpm = deck_beat.currentBPM
+            deck.beat = deck_beat.currentBeat
+            deck.total_beats = deck_beat.trackTotalBeats
+            deck.loaded = deck.loaded or deck.beat is not None
+            deck.last_beat_ts = now
+        self._broadcast("beat")

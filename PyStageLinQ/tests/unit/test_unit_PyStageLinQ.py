@@ -1028,3 +1028,19 @@ def test_subscribe_to_beatinfo(dummy_pystagelinq, monkeypatch, dummy_ip, dummy_p
     )
     assert dummy_pystagelinq.subscribe_to_beatinfo(handle, None) == PyStageLinQError.STAGELINQOK
     create_task_mock.assert_called_once()
+
+
+def test_on_service_lost_calls_device_lost_callback(dummy_pystagelinq):
+    lost = Mock()
+    dummy_pystagelinq.device_lost_callback = lost
+
+    service = Mock()
+    service.device_name = "PRIME2"
+    service.Port = 1234
+    service.Ip = "10.0.0.5"
+    dummy_pystagelinq.device_list.device_list.append(service)
+
+    dummy_pystagelinq._on_service_lost(service)
+
+    assert dummy_pystagelinq.device_list.device_list == []
+    lost.assert_called_once_with("10.0.0.5")

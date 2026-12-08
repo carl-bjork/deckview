@@ -1,0 +1,149 @@
+"""End-to-end JSON contract test (ticket 04): run the StagelinQ simulator and
+the dashboard, then assert the server's externally visible output on
+/api/state and /events. External behavior only.
+
+Run: .venv/bin/python -m pytest tests/test_api.py
+"""
+import json
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+
+import pytest
+
+REPO = __file__.rsplit("/tests/", 1)[0]
+PY = sys.executable
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _wait_http(url, timeout=15.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=2) as r:
+                return json.loads(r.read())
+        except Exception:
+            time.sleep(0.25)
+    raise TimeoutError(f"server did not answer {url}")
+
+
+def _wait_state(base, predicate, timeout=15.0):
+    """Poll /api/state until predicate(snapshot) holds (StateMap values arrive
+    shortly after the device-online broadcast)."""
+    deadline = time.monotonic() + timeout
+    snap = None
+    while time.monotonic() < deadline:
+        snap = _wait_http(f"{base}/api/state", timeout=5)
+        if predicate(snap):
+            return snap
+        time.sleep(0.25)
+    return snap
+
+
+@pytest.fixture(scope="module")
+def sim_and_server():
+    port = _free_port()
+    sim = subprocess.Popen(
+        [PY, f"{REPO}/tools/stagelinq_sim.py", "--loop",
+         "--disappear-at", "9999", "--track-change-every", "0"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    server = subprocess.Popen(
+        [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        base = f"http://127.0.0.1:{port}"
+        # wait until the dashboard has discovered the simulated device
+        deadline = time.monotonic() + 20
+        snap = None
+        while time.monotonic() < deadline:
+            snap = _wait_http(f"{base}/api/state", timeout=5)
+            if snap["device"]["online"]:
+                break
+            time.sleep(0.5)
+        assert snap is not None and snap["device"]["online"], \
+            "dashboard never came online against the simulator"
+        yield base
+    finally:
+        server.terminate()
+        sim.terminate()
+        server.wait(timeout=5)
+        sim.wait(timeout=5)
+
+
+def test_api_state_contract(sim_and_server):
+    base = sim_and_server
+    snap = _wait_state(base, lambda s: s["device"]["online"]
+                       and next(d for d in s["decks"] if d["deck"] == 1)["state"] == "playing")
+
+    assert snap["kind"] == "snapshot"
+    assert isinstance(snap["server_time"], float)
+    assert snap["device"]["online"] is True
+    assert snap["device"]["ip"] is not None
+
+    decks = {d["deck"]: d for d in snap["decks"]}
+    assert set(decks) == {1, 2}
+
+    # simulator scenario: deck 1 playing, deck 2 paused-but-loaded
+    d1 = decks[1]
+    assert d1["state"] == "playing"
+    assert d1["loaded"] is True
+    assert d1["title"]
+    assert d1["bpm"] == pytest.approx(128.0, abs=0.5)
+    assert d1["effective_bpm"] == pytest.approx(d1["bpm"], abs=1.0)
+    assert d1["elapsed_s"] is not None and d1["elapsed_s"] >= 0
+    assert d1["total_s"] is not None and d1["total_s"] > 0
+    assert d1["remaining_s"] is not None and d1["remaining_s"] >= 0
+    assert 0.0 <= d1["progress"] <= 1.0
+    # elapsed + remaining ~= total
+    assert d1["elapsed_s"] + d1["remaining_s"] == pytest.approx(d1["total_s"], abs=1.0)
+
+    d2 = decks[2]
+    assert d2["state"] in ("playing", "paused")
+    assert d2["loaded"] is True
+
+
+def test_elapsed_time_advances(sim_and_server):
+    base = sim_and_server
+    a = _wait_state(base, lambda s: s["device"]["online"]
+                    and next(d for d in s["decks"] if d["deck"] == 1)["elapsed_s"] is not None)
+    time.sleep(2.5)
+    b = _wait_http(f"{base}/api/state")
+    e1 = next(d for d in a["decks"] if d["deck"] == 1)
+    e2 = next(d for d in b["decks"] if d["deck"] == 1)
+    assert e2["elapsed_s"] > e1["elapsed_s"]
+
+
+def test_events_sse_beat_frames_and_heartbeat(sim_and_server):
+    req = urllib.request.Request(f"{sim_and_server}/events")
+    frames = []
+    with urllib.request.urlopen(req, timeout=8) as r:
+        deadline = time.monotonic() + 6
+        buf = b""
+        while time.monotonic() < deadline and len(frames) < 8:
+            chunk = r.read1(4096)
+            if not chunk:
+                break
+            buf += chunk
+            while b"\n\n" in buf:
+                raw, buf = buf.split(b"\n\n", 1)
+                for line in raw.split(b"\n"):
+                    if line.startswith(b"data: "):
+                        frames.append(json.loads(line[6:]))
+
+    assert frames, "no SSE frames received"
+    kinds = [f["kind"] for f in frames]
+    # beat-driven frames arrive (sim streams ~2 Hz per deck)
+    assert "beat" in kinds
+    # and the initial snapshot frame is sent immediately on connect
+    assert kinds[0] == "snapshot"
+    for f in frames:
+        assert "decks" in f and "device" in f
