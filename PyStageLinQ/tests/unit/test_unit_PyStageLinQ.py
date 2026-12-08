@@ -422,7 +422,7 @@ async def test_discover_stagelinq(
     time_mock.time.side_effect = [0, 5, 11]
 
     dummy_pystagelinq.device_list = MagicMock()
-    dummy_pystagelinq.device_list.find_registered_device.side_effect = [False]
+    dummy_pystagelinq.device_list.find_registered_device.side_effect = [False, False]
 
     assert await dummy_pystagelinq._discover_stagelinq_device(dummy_ip) is None
 
@@ -442,6 +442,7 @@ async def test_register_new_device(dummy_pystagelinq, monkeypatch, dummy_ip):
 
         get_tasks = AsyncMock()
         wait_for_services = AsyncMock()
+        wait_for_services_stable = AsyncMock()
 
     service_mock = stagelinq_service_dummy(
         dummy_ip, "BBBB", dummy_pystagelinq.OwnToken, None
@@ -454,7 +455,7 @@ async def test_register_new_device(dummy_pystagelinq, monkeypatch, dummy_ip):
     await dummy_pystagelinq._register_new_device("BBBB", dummy_ip)
 
     service_mock.get_tasks.assert_called_once_with()
-    service_mock.wait_for_services.assert_called_once_with(timeout=1)
+    service_mock.wait_for_services.assert_called_once_with(timeout=5)
 
 
 @pytest.mark.asyncio
@@ -469,6 +470,7 @@ async def test_register_new_task(dummy_pystagelinq, monkeypatch, dummy_ip):
 
         get_tasks = AsyncMock()
         wait_for_services = AsyncMock()
+        wait_for_services_stable = AsyncMock()
 
     service_mock = stagelinq_service_dummy(
         dummy_ip, "BBBB", dummy_pystagelinq.OwnToken, None
@@ -485,7 +487,7 @@ async def test_register_new_task(dummy_pystagelinq, monkeypatch, dummy_ip):
     await dummy_pystagelinq._register_new_device("BBBB", dummy_ip)
 
     service_mock.get_tasks.assert_called_once_with()
-    service_mock.wait_for_services.assert_called_once_with(timeout=1)
+    service_mock.wait_for_services.assert_called_once_with(timeout=5)
 
     assert dummy_pystagelinq.tasks.difference(dummy_task) == set()
 
@@ -502,6 +504,7 @@ async def test_register_callback(dummy_pystagelinq, monkeypatch, dummy_ip):
 
         get_tasks = AsyncMock()
         wait_for_services = AsyncMock()
+        wait_for_services_stable = AsyncMock()
         get_services = Mock()
 
     service_mock = stagelinq_service_dummy(
@@ -518,7 +521,7 @@ async def test_register_callback(dummy_pystagelinq, monkeypatch, dummy_ip):
     await dummy_pystagelinq._register_new_device("BBBB", dummy_ip)
 
     service_mock.get_tasks.assert_called_once_with()
-    service_mock.wait_for_services.assert_called_once_with(timeout=1)
+    service_mock.wait_for_services.assert_called_once_with(timeout=5)
 
     service_mock.get_services.assert_called_once_with()
     callback_mock.assert_called_once_with(dummy_ip, "BBBB", service_mock.get_services())
@@ -1158,3 +1161,66 @@ def test_check_stale_devices_keeps_announcing_device(dummy_pystagelinq):
 
     lost.assert_not_called()
     assert dummy_pystagelinq.device_list.device_list == [fresh]
+
+@pytest.mark.asyncio
+async def test_register_new_device_service_timeout_deregisters_and_does_not_raise(
+    dummy_pystagelinq, monkeypatch
+):
+    import PyStageLinQ.Network
+
+    created = []
+
+    class FakeService:
+        def __init__(self, ip, frame, token, cb, service_lost_callback=None):
+            self.Ip = ip
+            self.device_name = "PRIME2"
+            self.Port = 1234
+            self.writer = None
+            self._loopcondition = True
+            self._lost_notified = False
+            self.last_seen = 0.0
+            created.append(self)
+
+        async def get_tasks(self):
+            return []
+
+        async def wait_for_services(self, timeout=-1.0):
+            raise RuntimeError("Timeout occurred before services were received")
+
+        def get_services(self):
+            return []
+
+    monkeypatch.setattr(PyStageLinQ.PyStageLinQ, "StageLinQService", FakeService)
+    monkeypatch.setattr(PyStageLinQ.Network, "StageLinQService", FakeService)
+
+    cb = Mock()
+    dummy_pystagelinq.new_device_found_callback = cb
+
+    # must not raise (a raise here would kill the discovery loop task)
+    await dummy_pystagelinq._register_new_device(Mock(), "10.0.0.9")
+
+    assert dummy_pystagelinq.device_list.device_list == []
+    cb.assert_not_called()
+    assert created[0]._lost_notified is True  # loss callback suppressed
+    assert created[0]._loopcondition is False
+
+
+@pytest.mark.asyncio
+async def test_wait_for_services_stable_collects_burst():
+    from types import SimpleNamespace
+    from PyStageLinQ.Network import StageLinQService
+
+    ns = SimpleNamespace(service_list=[])
+    wait_stable = StageLinQService.wait_for_services_stable.__get__(ns)
+
+    async def grow():
+        await asyncio.sleep(0.1)
+        ns.service_list.append(["StateMap", 1])
+        await asyncio.sleep(0.1)
+        ns.service_list.append(["BeatInfo", 2])
+
+    task = asyncio.create_task(grow())
+    await wait_stable(stable_for=0.15, timeout=2.0)
+    await task
+
+    assert len(ns.service_list) == 2

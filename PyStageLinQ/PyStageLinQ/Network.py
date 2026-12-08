@@ -104,6 +104,26 @@ class StageLinQService:
             n = n + 1
             await asyncio.sleep(timestep)
 
+    async def wait_for_services_stable(
+        self, stable_for: float = 0.3, timeout: float = 2.0
+    ) -> None:
+        """Wait until the service list has not grown for ``stable_for`` seconds.
+
+        ``services_available`` flips on the first service announcement, but a
+        device may announce its services in several bursts; this lets the
+        caller collect the complete list before acting on it."""
+        deadline = time.monotonic() + timeout
+        last_len = -1
+        last_change = time.monotonic()
+        while time.monotonic() < deadline:
+            n = len(self.service_list)
+            if n != last_len:
+                last_len = n
+                last_change = time.monotonic()
+            elif time.monotonic() - last_change >= stable_for:
+                return
+            await asyncio.sleep(0.05)
+
     async def send_request_frame(self) -> None:
         out_data = StageLinQRequestServices()
         service_request_message = out_data.encode_frame(

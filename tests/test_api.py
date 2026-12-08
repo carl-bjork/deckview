@@ -213,3 +213,64 @@ def test_device_marked_offline_when_announcements_stop(muted_sim_and_server):
         time.sleep(0.5)
     assert snap is not None and snap["device"]["online"] is False, \
         "device still reported online after announcements stopped"
+
+
+@pytest.fixture(scope="module")
+def mute_cycle_sim_and_server():
+    """Sim that stops announcing at ~4 s (cable pull, TCP stays open) and
+    resumes at ~14 s (cable replugged)."""
+    port = _free_port()
+    sim = subprocess.Popen(
+        [PY, f"{REPO}/tools/stagelinq_sim.py", "--loop",
+         "--mute-at", "4", "--unmute-at", "14",
+         "--disappear-at", "9999", "--track-change-every", "0",
+         "--announce-to", "127.0.0.1",
+         # distinct TCP ports: same-scope fixtures overlap, 51338 would clash
+         "--service-port", "51538", "--statemap-port", "51539",
+         "--beatinfo-port", "51540"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    server = subprocess.Popen(
+        [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(port),
+         "--bind-interface", "lo"],
+        cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        base = f"http://127.0.0.1:{port}"
+        deadline = time.monotonic() + 20
+        snap = None
+        while time.monotonic() < deadline:
+            snap = _wait_http(f"{base}/api/state", timeout=5)
+            if snap["device"]["online"]:
+                break
+            time.sleep(0.5)
+        assert snap is not None and snap["device"]["online"], \
+            "dashboard never came online against the simulator"
+        yield base
+    finally:
+        server.terminate()
+        sim.terminate()
+        server.wait(timeout=5)
+        sim.wait(timeout=5)
+
+
+def test_device_recovers_when_announcements_resume(mute_cycle_sim_and_server):
+    """Cable replug regression: after the watchdog marked the device offline,
+    resumed announcements must re-register it and flip online back to true."""
+    base = mute_cycle_sim_and_server
+    # mute at 4s + 5s watchdog timeout + margin
+    snap = _wait_state(base, lambda s: not s["device"]["online"], timeout=20)
+    assert snap["device"]["online"] is False, \
+        "device was not marked offline after announcements stopped"
+    # unmute at 14s + rediscovery + margin
+    snap = _wait_state(base, lambda s: s["device"]["online"], timeout=25)
+    assert snap["device"]["online"] is True, \
+        "device did not come back online after announcements resumed"
+    # and it must actually be usable again: StateMap subscription re-established
+    snap = _wait_state(
+        base,
+        lambda s: any(d["loaded"] and d["title"] for d in s["decks"]),
+        timeout=20,
+    )
+    assert any(d["loaded"] and d["title"] for d in snap["decks"]), \
+        "no track data flowing after reconnect"

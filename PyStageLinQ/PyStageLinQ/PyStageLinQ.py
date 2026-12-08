@@ -182,6 +182,9 @@ class PyStageLinQ:
 
         self.new_device_found_callback = new_device_found_callback
         self.device_lost_callback = device_lost_callback
+        # Serializes device registration across the per-interface discovery
+        # loops so concurrent announcements of the same device register once.
+        self._registration_lock = asyncio.Lock()
         # Optional network interface name (e.g. "eth0", "lo") that discovery
         # sockets are bound to via SO_BINDTODEVICE, so only announcements
         # arriving on that interface are processed.
@@ -316,7 +319,24 @@ class PyStageLinQ:
                         continue
 
                     logger.info(f"Found new StageLinq device at IP {device_ip}")
-                    await self._register_new_device(discovery_frame, device_ip)
+                    # Several interface loops can observe the same announcement
+                    # concurrently; serialize registration so the device is
+                    # registered exactly once. A registration failure must not
+                    # kill this loop: the device re-announces periodically and
+                    # the next announcement retries.
+                    async with self._registration_lock:
+                        if self.device_list.find_registered_device(
+                            discovery_frame.get()
+                        ) is True:
+                            self.device_list.touch_device(discovery_frame.get())
+                            continue
+                        try:
+                            await self._register_new_device(discovery_frame, device_ip)
+                        except Exception as e:
+                            logger.warning(
+                                f"Registering device at {device_ip} failed: {e}. "
+                                f"Will retry on its next announcement."
+                            )
 
                 if time.time() > loop_timeout:
                     # No devices found within timeout. Keep listening so that a
@@ -345,7 +365,29 @@ class PyStageLinQ:
         self.device_list.register_device(stagelinq_device)
         stagelinq_device.last_seen = time.time()
         logging.debug(f"Device found! Name: {stagelinq_device.device_name}")
-        await stagelinq_device.wait_for_services(timeout=1)
+        try:
+            await stagelinq_device.wait_for_services(timeout=5)
+        except RuntimeError:
+            # Device did not announce its services in time (e.g. still
+            # bringing its network stack up after a cable replug).
+            # Deregister and wind down; its next discovery announcement
+            # triggers a fresh registration attempt.
+            logger.warning(
+                f"Device at {ip} did not announce services in time, "
+                f"will retry on next announcement."
+            )
+            self.device_list.deregister_device(stagelinq_device)
+            stagelinq_device._lost_notified = True  # suppress the loss callback
+            stagelinq_device._loopcondition = False
+            if stagelinq_device.writer is not None:
+                try:
+                    stagelinq_device.writer.close()
+                except Exception:
+                    pass
+            return
+        # Service announcements can arrive in several bursts; wait until the
+        # list has been stable briefly so the callback sees all services.
+        await stagelinq_device.wait_for_services_stable(stable_for=0.3, timeout=2.0)
         if self.new_device_found_callback is not None:
             self.new_device_found_callback(
                 ip, discovery_frame, stagelinq_device.get_services()

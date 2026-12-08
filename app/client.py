@@ -107,6 +107,7 @@ class DeckViewClient:
         }
         logger.info("Device found: %s @ %s", discovery_frame.device_name, ip)
 
+        service_list = service_list or []
         state_map = next((s for s in service_list if s.service == "StateMap"), None)
         beat_info = next((s for s in service_list if s.service == "BeatInfo"), None)
 

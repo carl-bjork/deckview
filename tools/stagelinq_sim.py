@@ -533,8 +533,15 @@ class SimDevice:
             self.muted = True
             print("[sim] MUTED (no broadcasts, TCP still open)", flush=True)
 
+        def unmute():
+            # cable replugged: announcements resume
+            self.muted = False
+            print("[sim] UNMUTED (broadcasting again)", flush=True)
+
         if a.mute_at > 0:
             events.append((a.mute_at, mute))
+        if a.unmute_at > 0 and a.mute_at > 0:
+            events.append((a.unmute_at, unmute))
         if a.disappear_at > 0:
             events.append((a.disappear_at, disappear))
         if a.reappear_at > 0 and a.disappear_at > 0:
@@ -584,6 +591,9 @@ def main():
     parser.add_argument("--mute-at", type=float, default=0,
                         help="after N seconds, stop discovery broadcasts but keep "
                         "TCP open (simulates a pulled cable; 0 = never)")
+    parser.add_argument("--unmute-at", type=float, default=0,
+                        help="after N seconds, resume discovery broadcasts "
+                        "(cable replugged; requires --mute-at)")
     parser.add_argument("--disappear-at", type=float, default=90)
     parser.add_argument("--reappear-at", type=float, default=110)
     parser.add_argument("--loop", action="store_true", help="loop tracks instead of stopping at track end")
