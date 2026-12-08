@@ -167,6 +167,8 @@ class PyStageLinQ:
 
         self.tasks = set()
 
+        self.discovery_sockets = []
+
         self.active_services = []
 
         self.new_device_found_callback = new_device_found_callback
@@ -227,70 +229,83 @@ class PyStageLinQ:
 
         # Create socket
         discover_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.discovery_sockets.append(discover_socket)
 
         bind_ip = "" if os.name == "posix" else host_ip
 
         try:
-            discover_socket.bind(
-                (bind_ip, self.StageLinQ_discovery_port)
-            )  # bind socket to broadcast
-        except Exception as e:
-            # Cannot bind to socket, check if IP is correct and link is up
+            try:
+                discover_socket.bind(
+                    (bind_ip, self.StageLinQ_discovery_port)
+                )  # bind socket to broadcast
+            except Exception as e:
+                # Cannot bind to socket, check if IP is correct and link is up
+                logger.debug(
+                    f"Cannot bind to IP socket: {host_ip} on port {self.StageLinQ_discovery_port}"
+                )
+                return PyStageLinQError.CANNOTBINDSOCKET
+            discover_socket.setblocking(False)
+
+            loop_timeout = time.time() + timeout
+
             logger.debug(
-                f"Cannot bind to IP socket: {host_ip} on port {self.StageLinQ_discovery_port}"
+                f"Socket bound to IP {host_ip} and Port {self.StageLinQ_discovery_port} successfully. Starting to look for "
+                f"discovery frames"
             )
-            return PyStageLinQError.CANNOTBINDSOCKET
-        discover_socket.setblocking(False)
 
-        loop_timeout = time.time() + timeout
+            while self.get_loop_condition():
+                data_available = select.select([discover_socket], [], [], 0)
+                if data_available[0]:
+                    data, addr = discover_socket.recvfrom(discover_buffer_size)
+                    device_ip = addr[0]
+                    discovery_frame = StageLinQDiscovery()
 
-        logger.debug(
-            f"Socket bound to IP {host_ip} and Port {self.StageLinQ_discovery_port} successfully. Starting to look for "
-            f"discovery frames"
-        )
+                    if PyStageLinQError.STAGELINQOK != discovery_frame.decode_frame(data):
+                        # something went wrong
+                        continue
 
-        while self.get_loop_condition():
-            data_available = select.select([discover_socket], [], [], 0)
-            if data_available[0]:
-                data, addr = discover_socket.recvfrom(discover_buffer_size)
-                device_ip = addr[0]
-                discovery_frame = StageLinQDiscovery()
+                    if self.name == discovery_frame.device_name:
+                        # Ourselves, ignore message
+                        continue
 
-                if PyStageLinQError.STAGELINQOK != discovery_frame.decode_frame(data):
-                    # something went wrong
-                    continue
+                    if 0 == discovery_frame.Port:
+                        # If port is 0 there are no services to request, and for our use an invalid device
+                        continue
 
-                if self.name == discovery_frame.device_name:
-                    # Ourselves, ignore message
-                    continue
+                    # External Device present, setting new timeout
+                    loop_timeout = time.time() + timeout
 
-                if 0 == discovery_frame.Port:
-                    # If port is 0 there are no services to request, and for our use an invalid device
-                    continue
+                    # Check if we have already registered this device, and if so ignore it for now
+                    device_registered = self.device_list.find_registered_device(
+                        discovery_frame.get()
+                    )
+                    if device_registered is True:
+                        continue
 
-                # External Device present, setting new timeout
-                loop_timeout = time.time() + timeout
+                    logger.info(f"Found new StageLinq device at IP {device_ip}")
+                    await self._register_new_device(discovery_frame, device_ip)
 
-                # Check if we have already registered this device, and if so ignore it for now
-                device_registered = self.device_list.find_registered_device(
-                    discovery_frame.get()
-                )
-                if device_registered is True:
-                    continue
-
-                logger.info(f"Found new StageLinq device at IP {device_ip}")
-                await self._register_new_device(discovery_frame, device_ip)
-
-            if time.time() > loop_timeout:
-                # No devices found within timeout
-                logger.info(
-                    f"No discovery frames found on {host_ip} last {timeout} seconds."
-                )
-                return PyStageLinQError.DISCOVERYTIMEOUT
-            await asyncio.sleep(0.1)
+                if time.time() > loop_timeout:
+                    # No devices found within timeout. Keep listening so that a
+                    # device that reappears (reboot, network hiccup) is re-discovered.
+                    logger.info(
+                        f"No discovery frames found on {host_ip} last {timeout} seconds."
+                    )
+                    loop_timeout = time.time() + timeout
+                await asyncio.sleep(0.1)
+        finally:
+            if discover_socket in self.discovery_sockets:
+                self.discovery_sockets.remove(discover_socket)
+            discover_socket.close()
 
     async def _register_new_device(self, discovery_frame, ip):
-        stagelinq_device = StageLinQService(ip, discovery_frame, self.OwnToken, None)
+        stagelinq_device = StageLinQService(
+            ip,
+            discovery_frame,
+            self.OwnToken,
+            None,
+            service_lost_callback=self._on_service_lost,
+        )
         service_tasks = await stagelinq_device.get_tasks()
         for task in service_tasks:
             self.tasks.add(task)
@@ -402,7 +417,24 @@ class PyStageLinQ:
                 return
             await asyncio.sleep(1)
 
+    def _on_service_lost(self, service: StageLinQService) -> None:
+        """Called when the connection to a device is lost: deregister it so that
+        its next discovery announcement registers it again (reconnect)."""
+        logger.info(
+            f"Lost connection to StageLinq device {service.device_name} at {service.Ip}. "
+            f"It will be re-discovered if it reappears."
+        )
+        self.device_list.deregister_device(service)
+
     def stop(self):
+        self._loopcondition = False
+        self._stop_all_tasks()
+        for sock in self.discovery_sockets.copy():
+            try:
+                sock.close()
+            except Exception:
+                pass
+        self.discovery_sockets.clear()
         self._stop()
 
     def __del__(self):

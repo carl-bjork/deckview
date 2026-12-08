@@ -843,3 +843,26 @@ def test_set_device_token_rejects_invalid_type(dummy_stagelinq_service):
 
     with pytest.raises(TypeError):
         dummy_stagelinq_service._set_device_token(test_frame)
+
+
+@pytest.mark.asyncio
+async def test_receive_data_loop_disconnect_cleans_up(dummy_stagelinq_service, monkeypatch):
+    # Repro of the reconnect bug: when the device socket closes, the service
+    # must stop its tasks, close the writer, and notify the owner so the
+    # device is deregistered and can be re-discovered.
+    receive_frames_mock = AsyncMock(side_effect=RuntimeError("Remote socket closed"))
+    monkeypatch.setattr(dummy_stagelinq_service, "_receive_frames", receive_frames_mock)
+
+    reference_task = Mock()
+    dummy_stagelinq_service.reference_task = reference_task
+    writer = Mock()
+    dummy_stagelinq_service.writer = writer
+    lost_callback = Mock()
+    dummy_stagelinq_service.service_lost_callback = lost_callback
+
+    await dummy_stagelinq_service._receive_data_loop()
+
+    assert dummy_stagelinq_service.get_loop_condition() is False
+    reference_task.cancel.assert_called_once_with()
+    writer.close.assert_called_once_with()
+    lost_callback.assert_called_once_with(dummy_stagelinq_service)

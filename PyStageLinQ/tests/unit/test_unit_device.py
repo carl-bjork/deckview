@@ -168,3 +168,24 @@ def test_find_main_interface_valid_input(
     DeviceList.device_list.append(dummy_device)
 
     assert DeviceList.find_main_interface(discovery_data_dummy) is True
+
+
+def test_deregister_device_by_identity(DeviceList, dummy_device):
+    DeviceList.register_device(dummy_device)
+
+    assert DeviceList.deregister_device(dummy_device) is True
+    assert DeviceList.device_list == []
+    assert DeviceList.deregister_device(dummy_device) is False
+
+
+def test_deregister_device_by_name_and_port(DeviceList, dummy_device, discovery_data_dummy):
+    dummy_device.device_name = discovery_data_dummy.DeviceName
+    dummy_device.Port = discovery_data_dummy.ReqServicePort
+    DeviceList.register_device(dummy_device)
+
+    other = StageLinQService_dummy()
+    other.device_name = discovery_data_dummy.DeviceName
+    other.Port = discovery_data_dummy.ReqServicePort
+
+    assert DeviceList.deregister_device(other) is True
+    assert DeviceList.device_list == []

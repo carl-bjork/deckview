@@ -30,6 +30,17 @@ class DeviceList:
                     return True
         return False
 
+    def deregister_device(self, device: Network.StageLinQService) -> bool:
+        """Remove a device (by identity, or matching name+port) so it can be re-discovered."""
+        for registered in list(self.device_list):
+            if registered is device or (
+                registered.device_name == device.device_name
+                and registered.Port == device.Port
+            ):
+                self.device_list.remove(registered)
+                return True
+        return False
+
     def find_main_interface(
         self, discovery_frame: DataClasses.StageLinQDiscoveryData
     ) -> bool:

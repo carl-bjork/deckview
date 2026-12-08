@@ -28,6 +28,7 @@ class StageLinQService:
         discovery_frame: StageLinQDiscovery,
         own_token: StageLinQToken,
         service_found_callback: Callable[[StageLinQService], None],
+        service_lost_callback: Callable[[StageLinQService], None] = None,
     ) -> None:
         self.Socket = None
         self.reference_task = None
@@ -48,6 +49,7 @@ class StageLinQService:
         self.services_available = False
 
         self.service_found_callback = service_found_callback
+        self.service_lost_callback = service_lost_callback
 
         self.remaining_data = None
 
@@ -115,13 +117,45 @@ class StageLinQService:
         return self._loopcondition
 
     async def _receive_data_loop(self) -> None:
-        while self.get_loop_condition() is True:
-            frames = await self._receive_frames()
+        try:
+            while self.get_loop_condition() is True:
+                try:
+                    frames = await self._receive_frames()
+                except Exception as e:
+                    # e.g. remote socket closed: treat as a disconnect
+                    logger.info(
+                        f"Receive loop for {self.Ip}:{self.Port} ended: {e}"
+                    )
+                    break
 
-            if frames is False:
-                continue
+                if frames is False:
+                    continue
 
-            await self._handle_frames(frames)
+                await self._handle_frames(frames)
+        finally:
+            self._handle_disconnect()
+
+    def _handle_disconnect(self) -> None:
+        """Clean up after the connection to the device is lost.
+
+        Stops the periodic tasks, closes the socket, and notifies the owner so
+        the device can be deregistered and re-discovered when it reappears.
+        """
+        self._loopcondition = False
+        if self.reference_task is not None:
+            self.reference_task.cancel()
+        if self.writer is not None:
+            try:
+                self.writer.close()
+            except Exception:
+                pass
+        if self.service_lost_callback is not None:
+            try:
+                result = self.service_lost_callback(self)
+                if asyncio.iscoroutine(result):
+                    asyncio.ensure_future(result)
+            except Exception:
+                logger.exception("service_lost_callback raised an exception")
 
     async def _receive_frames(
         self,

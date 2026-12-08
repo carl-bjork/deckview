@@ -209,19 +209,20 @@ async def test_discover_stagelinq_timeout(
         dummy_pystagelinq, "get_loop_condition", get_loop_condition_mock
     )
 
-    get_loop_condition_mock.side_effect = [True, False]
-    time_mock.time.side_effect = [0, 11]
-    select_mock.select.side_effect = [[False]]
+    get_loop_condition_mock.side_effect = [True, True, False]
+    time_mock.time.side_effect = [0, 11, 12, 13]
+    select_mock.select.side_effect = [[False], [False]]
 
-    assert (
-        await dummy_pystagelinq._discover_stagelinq_device(dummy_ip)
-        == PyStageLinQError.DISCOVERYTIMEOUT
-    )
+    # After a discovery timeout the loop must keep listening (so a device that
+    # reappears is re-discovered) instead of returning DISCOVERYTIMEOUT.
+    assert await dummy_pystagelinq._discover_stagelinq_device(dummy_ip) is None
 
-    select_mock.select.assert_called_once_with(
+    assert select_mock.select.call_count == 2
+    select_mock.select.assert_called_with(
         [dummy_socket.socket.return_value], [], [], 0
     )
-    assert time_mock.time.call_count == 2
+    assert time_mock.time.call_count == 4
+    dummy_socket.socket.return_value.close.assert_called_once_with()
 
 
 @pytest.mark.asyncio
@@ -431,7 +432,7 @@ async def test_discover_stagelinq(
 @pytest.mark.asyncio
 async def test_register_new_device(dummy_pystagelinq, monkeypatch, dummy_ip):
     class stagelinq_service_dummy:
-        def __init__(self, A, B, C, D):
+        def __init__(self, A, B, C, D, **kwargs):
             assert A == dummy_ip
             assert B == "BBBB"
             assert C == dummy_pystagelinq.OwnToken
@@ -458,7 +459,7 @@ async def test_register_new_device(dummy_pystagelinq, monkeypatch, dummy_ip):
 @pytest.mark.asyncio
 async def test_register_new_task(dummy_pystagelinq, monkeypatch, dummy_ip):
     class stagelinq_service_dummy:
-        def __init__(self, A, B, C, D):
+        def __init__(self, A, B, C, D, **kwargs):
             assert A == dummy_ip
             assert B == "BBBB"
             assert C == dummy_pystagelinq.OwnToken
@@ -491,7 +492,7 @@ async def test_register_new_task(dummy_pystagelinq, monkeypatch, dummy_ip):
 @pytest.mark.asyncio
 async def test_register_callback(dummy_pystagelinq, monkeypatch, dummy_ip):
     class stagelinq_service_dummy:
-        def __init__(self, A, B, C, D):
+        def __init__(self, A, B, C, D, **kwargs):
             assert A == dummy_ip
             assert B == "BBBB"
             assert C == dummy_pystagelinq.OwnToken
@@ -750,7 +751,7 @@ async def test_wait_for_exit_task_done(dummy_pystagelinq, monkeypatch):
     sleep_mock = AsyncMock()
     monkeypatch.setattr(PyStageLinQ.PyStageLinQ.asyncio, "sleep", sleep_mock)
 
-    tasks_mock.copy.side_effect = [[task_mock]]
+    tasks_mock.copy.side_effect = [[task_mock], []]
     get_loop_condition_mock.side_effect = [True, False]
     task_mock.done.side_effect = [True]
     task_mock.exception.side_effect = [None]
@@ -782,7 +783,7 @@ async def test_wait_for_exit_task_exception(
 
     monkeypatch.setattr(PyStageLinQ.PyStageLinQ, "socket", dummy_socket)
 
-    tasks_mock.copy.side_effect = [[task_mock]]
+    tasks_mock.copy.side_effect = [[task_mock], []]
     get_loop_condition_mock.side_effect = [True, False]
     task_mock.done.side_effect = [True]
     # An error as obscure as possible is picket to avoid false positives.
@@ -793,7 +794,7 @@ async def test_wait_for_exit_task_exception(
         await dummy_pystagelinq._wait_for_exit()
 
     assert get_loop_condition_mock.call_count == 1
-    tasks_mock.copy.assert_called_once_with()
+    assert tasks_mock.copy.call_count == 2
     task_mock.done.assert_called_once_with()
     assert task_mock.exception.call_count == 3
     assert exception.type is NotImplementedError
@@ -973,3 +974,32 @@ async def test_start_schedules_startup_coroutine(dummy_pystagelinq, monkeypatch)
     assert task in dummy_pystagelinq.tasks
     await asyncio.wait_for(started.wait(), timeout=1)
     task.cancel()
+
+
+def test_on_service_lost_deregisters_device(dummy_pystagelinq):
+    service = Mock()
+    service.device_name = "PRIME2"
+    service.Port = 1234
+    dummy_pystagelinq.device_list.device_list.append(service)
+
+    dummy_pystagelinq._on_service_lost(service)
+
+    assert dummy_pystagelinq.device_list.device_list == []
+
+
+def test_stop_cancels_tasks_and_closes_discovery_sockets(dummy_pystagelinq, monkeypatch):
+    stop_mock = Mock()
+    monkeypatch.setattr(dummy_pystagelinq, "_stop", stop_mock)
+
+    task = Mock()
+    dummy_pystagelinq.tasks.add(task)
+    sock = Mock()
+    dummy_pystagelinq.discovery_sockets.append(sock)
+
+    dummy_pystagelinq.stop()
+
+    assert dummy_pystagelinq.get_loop_condition() is False
+    task.cancel.assert_called_once_with()
+    sock.close.assert_called_once_with()
+    assert dummy_pystagelinq.discovery_sockets == []
+    stop_mock.assert_called_once_with()
