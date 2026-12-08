@@ -6,6 +6,7 @@ This code is licensed under MIT license (see LICENSE for details)
 from __future__ import annotations
 import asyncio
 import logging
+import time
 from . import EngineServices
 from .DataClasses import (
     StageLinQServiceAnnouncementData,
@@ -21,6 +22,10 @@ logger = logging.getLogger("PyStageLinQ")
 
 class StageLinQService:
     _loopcondition = True
+
+    # Minimum interval between replies to other peers' reference frames, so two
+    # echoing peers cannot amplify into a packet storm.
+    REFERENCE_REPLY_MIN_INTERVAL = 0.2
 
     def __init__(
         self,
@@ -52,6 +57,8 @@ class StageLinQService:
         self.service_lost_callback = service_lost_callback
 
         self.remaining_data = None
+
+        self._last_reference_reply = 0.0
 
         self.debug = []
 
@@ -198,7 +205,13 @@ class StageLinQService:
             elif type(frame) is StageLinQReferenceData:
                 # Do not send a new frame if read frame is from ourselves.
                 if frame.OwnToken.get_token() != self.OwnToken.get_token():
-                    asyncio.create_task(self.send_reference_message())
+                    now = time.monotonic()
+                    if (
+                        now - self._last_reference_reply
+                        >= self.REFERENCE_REPLY_MIN_INTERVAL
+                    ):
+                        self._last_reference_reply = now
+                        asyncio.create_task(self.send_reference_message())
 
         if adding_services:
             await self._handle_new_services()

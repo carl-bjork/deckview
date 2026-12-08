@@ -866,3 +866,49 @@ async def test_receive_data_loop_disconnect_cleans_up(dummy_stagelinq_service, m
     reference_task.cancel.assert_called_once_with()
     writer.close.assert_called_once_with()
     lost_callback.assert_called_once_with(dummy_stagelinq_service)
+
+
+@pytest.mark.asyncio
+async def test_handle_frames_reference_echo_is_rate_limited(
+    dummy_stagelinq_service, monkeypatch, token_dummy
+):
+    # Repro of the echo amplification: a burst of reference frames from another
+    # peer must produce at most one reply per REFERENCE_REPLY_MIN_INTERVAL.
+    create_task_mock = Mock()
+    monkeypatch.setattr(PyStageLinQ.Network.asyncio, "create_task", create_task_mock)
+
+    clock = {"now": 100.0}
+    monkeypatch.setattr(PyStageLinQ.Network.time, "monotonic", lambda: clock["now"])
+
+    other_token = PyStageLinQ.Network.Token.StageLinQToken()
+    other_token.generate_token()
+
+    frames = [
+        PyStageLinQ.DataClasses.StageLinQReferenceData(other_token, token_dummy, 0),
+        PyStageLinQ.DataClasses.StageLinQReferenceData(other_token, token_dummy, 0),
+        PyStageLinQ.DataClasses.StageLinQReferenceData(other_token, token_dummy, 0),
+    ]
+
+    await dummy_stagelinq_service._handle_frames([frames[0]])
+    clock["now"] = 100.1  # inside the rate-limit interval: no reply
+    await dummy_stagelinq_service._handle_frames([frames[1]])
+    clock["now"] = 100.5  # interval elapsed: reply again
+    await dummy_stagelinq_service._handle_frames([frames[2]])
+
+    # Only the first and the third (after the interval elapsed) may trigger a reply
+    assert create_task_mock.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_handle_frames_own_reference_not_answered(
+    dummy_stagelinq_service, monkeypatch, token_dummy
+):
+    create_task_mock = Mock()
+    monkeypatch.setattr(PyStageLinQ.Network.asyncio, "create_task", create_task_mock)
+
+    frame = PyStageLinQ.DataClasses.StageLinQReferenceData(
+        dummy_stagelinq_service.OwnToken, token_dummy, 0
+    )
+    await dummy_stagelinq_service._handle_frames([frame])
+
+    assert create_task_mock.call_count == 0

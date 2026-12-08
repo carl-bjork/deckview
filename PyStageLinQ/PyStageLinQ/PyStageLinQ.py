@@ -352,6 +352,37 @@ class PyStageLinQ:
         self.tasks.add(state_map.get_task())
         logger.debug(f"Subscription to StateMap successful.")
 
+    def subscribe_to_beatinfo(
+        self,
+        beat_info_service: EngineServices.ServiceHandle,
+        data_available_callback: Callable[[EngineServices.BeatInfoData], None] = None,
+    ) -> None:
+        """
+        Subscribe to the BeatInfo service provided by a StageLinQ device.
+        :param beat_info_service: handle of the BeatInfo service
+        :param data_available_callback: callback invoked with each decoded BeatInfoData frame
+        """
+        if beat_info_service.service != "BeatInfo":
+            logger.warning(f'{beat_info_service.service} is not of type "BeatInfo"')
+            return PyStageLinQError.SERVICENOTRECOGNIZED
+
+        # Defer task creation to avoid blocking the calling function
+        asyncio.create_task(
+            self._subscribe_to_beatinfo(beat_info_service, data_available_callback)
+        )
+        return PyStageLinQError.STAGELINQOK
+
+    async def _subscribe_to_beatinfo(self, beat_info_service, data_available_callback):
+        beat_info = EngineServices.beatinfoSubscription(
+            beat_info_service, data_available_callback
+        )
+        await beat_info.subscribe(self.OwnToken)
+
+        self.tasks.add(beat_info.get_task())
+        logger.debug("Subscription to BeatInfo successful, sending start flag.")
+
+        await beat_info.start()
+
     async def _start_stagelinq(self, standalone=False):
         # Start the initial tasks of the library
         self.tasks.add(asyncio.create_task(self._periodic_announcement()))

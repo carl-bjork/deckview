@@ -444,3 +444,69 @@ async def test_send_subscription_requests(dummy_engine_services, monkeypatch):
         writer_mock.write.mock_calls[1].args[0]
         == b"\x00\x00\x00\x1csmaa\x00\x00\x07\xd2\x00\x00\x00\x0c\x00/\x00t\x00e\x00s\x00t\x002\x00\x00\x00\x00"
     )
+
+
+@pytest.fixture()
+def beatinfo_handle():
+    import PyStageLinQ.EngineServices
+
+    return PyStageLinQ.EngineServices.ServiceHandle(
+        device="PRIME2", ip="10.0.0.2", service="BeatInfo", port=51338
+    )
+
+
+@pytest.mark.asyncio
+async def test_beatinfo_start_awaits_drain(beatinfo_handle):
+    # Repro of the RuntimeWarning: start() must await writer.drain().
+    import warnings
+    import PyStageLinQ.EngineServices
+
+    sub = PyStageLinQ.EngineServices.beatinfoSubscription(beatinfo_handle, None)
+    writer = Mock()
+    writer.drain = AsyncMock()
+    sub.writer = writer
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        await sub.start()
+
+    writer.write.assert_called_once_with(sub.start_message)
+    writer.drain.assert_awaited_once()
+
+
+def test_beatinfo_decode_known_frame(beatinfo_handle):
+    import struct
+    import PyStageLinQ.EngineServices
+
+    frame = bytearray(80)
+    frame[0:4] = b"\x00\x00\x00\x02"
+    frame[4:12] = (987654321).to_bytes(8, byteorder="big")
+    struct.pack_into(">d", frame, 16, 123.0)   # deck1 currentBeat
+    struct.pack_into(">d", frame, 24, 320.0)   # deck1 trackTotalBeats
+    struct.pack_into(">d", frame, 32, 128.0)   # deck1 currentBPM
+    struct.pack_into(">d", frame, 40, 456.0)   # deck2 currentBeat
+    struct.pack_into(">d", frame, 48, 300.0)   # deck2 trackTotalBeats
+    struct.pack_into(">d", frame, 56, 96.5)    # deck2 currentBPM
+    frame[64:72] = (111222333).to_bytes(8, byteorder="big")  # deck1 timeline
+    frame[72:80] = (444555666).to_bytes(8, byteorder="big")  # deck2 timeline
+
+    sub = PyStageLinQ.EngineServices.beatinfoSubscription(beatinfo_handle, None)
+    info = sub.decode_frame(bytes(frame))
+
+    assert info.clock == 987654321
+    assert info.deck1.currentBeat == 123.0
+    assert info.deck1.trackTotalBeats == 320.0
+    assert info.deck1.currentBPM == 128.0
+    assert info.deck1.timeline == 111222333
+    assert info.deck2.currentBeat == 456.0
+    assert info.deck2.trackTotalBeats == 300.0
+    assert info.deck2.currentBPM == 96.5
+    assert info.deck2.timeline == 444555666
+
+
+def test_beatinfo_decode_short_frame_raises(beatinfo_handle):
+    import PyStageLinQ.EngineServices
+
+    sub = PyStageLinQ.EngineServices.beatinfoSubscription(beatinfo_handle, None)
+    with pytest.raises(ValueError):
+        sub.decode_frame(b"\x00" * 10)

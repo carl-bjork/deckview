@@ -1003,3 +1003,28 @@ def test_stop_cancels_tasks_and_closes_discovery_sockets(dummy_pystagelinq, monk
     sock.close.assert_called_once_with()
     assert dummy_pystagelinq.discovery_sockets == []
     stop_mock.assert_called_once_with()
+
+
+def test_subscribe_to_beatinfo_wrong_service(dummy_pystagelinq, monkeypatch):
+    import PyStageLinQ.EngineServices
+
+    handle = PyStageLinQ.EngineServices.ServiceHandle(
+        device="PRIME2", ip="1.2.3.4", service="StateMap", port=1234
+    )
+    assert (
+        dummy_pystagelinq.subscribe_to_beatinfo(handle, None)
+        == PyStageLinQError.SERVICENOTRECOGNIZED
+    )
+
+
+def test_subscribe_to_beatinfo(dummy_pystagelinq, monkeypatch, dummy_ip, dummy_port):
+    import PyStageLinQ.EngineServices
+
+    create_task_mock = Mock()
+    monkeypatch.setattr(PyStageLinQ.PyStageLinQ.asyncio, "create_task", create_task_mock)
+
+    handle = PyStageLinQ.EngineServices.ServiceHandle(
+        device="PRIME2", ip=dummy_ip, service="BeatInfo", port=dummy_port
+    )
+    assert dummy_pystagelinq.subscribe_to_beatinfo(handle, None) == PyStageLinQError.STAGELINQOK
+    create_task_mock.assert_called_once()
