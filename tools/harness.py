@@ -63,12 +63,13 @@ class Rig:
         self.port = free_port()
         self.base = f"http://127.0.0.1:{self.port}"
         self.sim = subprocess.Popen(
-            [PY, f"{REPO}/tools/stagelinq_sim.py", *SIM_ARGS],
+            [PY, f"{REPO}/tools/stagelinq_sim.py", "--announce-to", "127.0.0.1", *SIM_ARGS],
             cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.t0 = time.monotonic()
         self.server_log = open("/tmp/harness_server.log", "w")
         self.server = subprocess.Popen(
-            [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(self.port)],
+            [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(self.port),
+             "--bind-interface", "lo"],
             cwd=REPO, stdout=self.server_log, stderr=subprocess.STDOUT)
 
     def t(self):

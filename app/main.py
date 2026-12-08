@@ -27,6 +27,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="deckview — PRIME 2 live deck overview")
     parser.add_argument("--host", default="0.0.0.0", help="HTTP bind host")
     parser.add_argument("--port", type=int, default=8080, help="HTTP port")
+    parser.add_argument(
+        "--bind-interface",
+        default=None,
+        help="Only process StagelinQ discovery traffic arriving on this network "
+        "interface (e.g. enxc84d4421a12e, lo). Default: all interfaces.",
+    )
     parser.add_argument("--log-level", default="INFO")
     args = parser.parse_args()
 
@@ -35,7 +41,7 @@ def main() -> None:
         format="[%(asctime)s %(levelname)s %(name)s] %(message)s",
     )
 
-    client = DeckViewClient()
+    client = DeckViewClient(bind_device=args.bind_interface)
     server = DashboardServer(client, host=args.host, port=args.port)
     server.start()
 

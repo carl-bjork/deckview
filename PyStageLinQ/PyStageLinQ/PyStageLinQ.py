@@ -149,6 +149,7 @@ class PyStageLinQ:
         name: str = "Hello StageLinQ World",
         ip=None,
         device_lost_callback: Callable[[str], None] = None,
+        bind_device: str | None = None,
     ):
         self.name = name
         self.OwnToken = StageLinQToken()
@@ -174,6 +175,10 @@ class PyStageLinQ:
 
         self.new_device_found_callback = new_device_found_callback
         self.device_lost_callback = device_lost_callback
+        # Optional network interface name (e.g. "eth0", "lo") that discovery
+        # sockets are bound to via SO_BINDTODEVICE, so only announcements
+        # arriving on that interface are processed.
+        self.bind_device = bind_device
 
         logger.debug(f"Initialized!")
 
@@ -219,7 +224,7 @@ class PyStageLinQ:
     def get_loop_condition(self) -> bool:
         return self._loopcondition
 
-    async def _discover_stagelinq_device(self, host_ip, timeout=10):
+    async def _discover_stagelinq_device(self, host_ip, timeout=10, device_name=None):
         """
         This function is used to find StageLinQ device announcements.
         """
@@ -231,6 +236,21 @@ class PyStageLinQ:
 
         # Create socket
         discover_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        # Allow several discovery sockets (one per interface) to share the
+        # discovery port; each is pinned to its interface via SO_BINDTODEVICE.
+        discover_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        bind_dev = self.bind_device or device_name
+        if bind_dev:
+            try:
+                discover_socket.setsockopt(
+                    socket.SOL_SOCKET,
+                    socket.SO_BINDTODEVICE,
+                    bind_dev.encode() + b"\0",
+                )
+            except OSError as e:
+                logger.debug(
+                    f"Cannot bind discovery socket to device {bind_dev}: {e}"
+                )
         self.discovery_sockets.append(discover_socket)
 
         bind_ip = "" if os.name == "posix" else host_ip
@@ -433,7 +453,9 @@ class PyStageLinQ:
             logger.info(f"{interface.addr_str}")
             strapper_tasks.add(
                 asyncio.create_task(
-                    self._discover_stagelinq_device(interface.addr_str, timeout=2)
+                    self._discover_stagelinq_device(
+                        interface.addr_str, timeout=2, device_name=interface.name
+                    )
                 )
             )
 

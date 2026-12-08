@@ -131,7 +131,7 @@ class SimDevice:
             asyncio.DatagramProtocol,
             sock=sock,
         )
-        target = ("255.255.255.255", DISCOVERY_PORT)
+        target = (self.args.announce_to, DISCOVERY_PORT)
         while True:
             if self.online:
                 try:
@@ -579,6 +579,10 @@ def main():
     parser.add_argument("--pitch-at", type=float, default=80.0)
     parser.add_argument("--pitch", type=float, default=1.02)
     parser.add_argument("--pitch-off-at", type=float, default=85.0)
+    parser.add_argument("--announce-to", default="255.255.255.255",
+                        help="destination address for discovery announcements "
+                        "(use 127.0.0.1 together with the server's --bind-interface lo "
+                        "to isolate tests from real StagelinQ devices on the LAN)")
     args = parser.parse_args()
 
     import logging

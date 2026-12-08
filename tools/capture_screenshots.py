@@ -67,11 +67,12 @@ def main() -> int:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     sim = subprocess.Popen(
-        [PY, f"{REPO}/tools/stagelinq_sim.py", *SIM_ARGS],
+        [PY, f"{REPO}/tools/stagelinq_sim.py", "--announce-to", "127.0.0.1", *SIM_ARGS],
         cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     t0 = time.monotonic()
     server = subprocess.Popen(
-        [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(port)],
+        [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(port),
+         "--bind-interface", "lo"],
         cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         # wait for the dashboard to come online

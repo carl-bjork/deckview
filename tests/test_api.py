@@ -52,11 +52,13 @@ def sim_and_server():
     port = _free_port()
     sim = subprocess.Popen(
         [PY, f"{REPO}/tools/stagelinq_sim.py", "--loop",
-         "--disappear-at", "9999", "--track-change-every", "0"],
+         "--disappear-at", "9999", "--track-change-every", "0",
+         "--announce-to", "127.0.0.1"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     server = subprocess.Popen(
-        [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(port)],
+        [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(port),
+         "--bind-interface", "lo"],
         cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     try:

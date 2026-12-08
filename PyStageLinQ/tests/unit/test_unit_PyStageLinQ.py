@@ -849,7 +849,7 @@ async def test_py_stagelinq_strapper(dummy_pystagelinq, monkeypatch):
 
     await dummy_pystagelinq._py_stagelinq_strapper()
 
-    discover_device_mock.assert_called_once_with("", timeout=2)
+    discover_device_mock.assert_called_once_with("", timeout=2, device_name="")
 
 
 @pytest.mark.asyncio
@@ -872,7 +872,7 @@ async def test_py_stagelinq_strapper_loop_condition_false(
 
     await dummy_pystagelinq._py_stagelinq_strapper()
 
-    discover_device_mock.assert_called_once_with("", timeout=2)
+    discover_device_mock.assert_called_once_with("", timeout=2, device_name="")
 
 
 @pytest.mark.asyncio
@@ -1044,3 +1044,46 @@ def test_on_service_lost_calls_device_lost_callback(dummy_pystagelinq):
 
     assert dummy_pystagelinq.device_list.device_list == []
     lost.assert_called_once_with("10.0.0.5")
+
+
+def test_bind_device_stored(dummy_PyStageLinQ_network_interface):
+    p = PyStageLinQ.PyStageLinQ.PyStageLinQ(None, name=name, bind_device="lo")
+    assert p.bind_device == "lo"
+
+
+def test_discovery_socket_pinned_to_bind_device(monkeypatch, dummy_PyStageLinQ_network_interface):
+    import socket as real_socket
+    from types import SimpleNamespace
+
+    p = PyStageLinQ.PyStageLinQ.PyStageLinQ(None, name=name, bind_device="lo")
+
+    mock_sock = MagicMock()
+    fake_socket_ns = SimpleNamespace(
+        socket=lambda *a, **k: mock_sock,
+        AF_INET=real_socket.AF_INET,
+        SOCK_DGRAM=real_socket.SOCK_DGRAM,
+        SOL_SOCKET=real_socket.SOL_SOCKET,
+        SO_REUSEADDR=real_socket.SO_REUSEADDR,
+        SO_BINDTODEVICE=real_socket.SO_BINDTODEVICE,
+    )
+    # patch only the library module's namespace so asyncio keeps a real socket
+    monkeypatch.setattr(PyStageLinQ.PyStageLinQ, "socket", fake_socket_ns)
+    monkeypatch.setattr(
+        PyStageLinQ.PyStageLinQ, "select",
+        SimpleNamespace(select=lambda *a, **k: ([], [], [])),
+    )
+
+    async def run_once():
+        task = asyncio.create_task(
+            p._discover_stagelinq_device("127.0.0.1", timeout=0.05, device_name="eth9")
+        )
+        await asyncio.sleep(0.2)
+        p._loopcondition = False
+        await task
+
+    asyncio.run(run_once())
+
+    sockopts = [c.args for c in mock_sock.setsockopt.call_args_list]
+    # explicit bind_device wins over the per-interface device name
+    assert (real_socket.SOL_SOCKET, real_socket.SO_BINDTODEVICE, b"lo\0") in sockopts
+    assert (real_socket.SOL_SOCKET, real_socket.SO_REUSEADDR, 1) in sockopts

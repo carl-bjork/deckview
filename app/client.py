@@ -54,8 +54,25 @@ def _as_int(value) -> int | None:
         return None
 
 
+def _as_text(value) -> str | None:
+    """Unwrap StageLinQ tagged values.
+
+    Real Denon hardware sends strings as tagged JSON objects
+    (e.g. {"string": "...", "type": 8}); the simulator sends plain strings.
+    """
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        for key in ("string", "value", "text"):
+            if key in value:
+                inner = value[key]
+                return None if inner is None else str(inner)
+        return None
+    return str(value)
+
+
 class DeckViewClient:
-    def __init__(self, name: str = "deckview", on_update=None):
+    def __init__(self, name: str = "deckview", on_update=None, bind_device: str | None = None):
         self.decks = {n: DeckState(deck=n) for n in DECKS}
         self.device = {"name": None, "ip": None, "online": False}
         self.on_update = on_update
@@ -63,6 +80,7 @@ class DeckViewClient:
             new_device_found_callback=self._device_found,
             name=name,
             device_lost_callback=self._device_lost,
+            bind_device=bind_device,
         )
 
     def start(self) -> None:
@@ -133,10 +151,10 @@ class DeckViewClient:
             elif name.endswith("/SongLoaded"):
                 deck.loaded = bool(_as_int(value))
             elif name.endswith("/SongName") or name.endswith("/TrackName"):
-                deck.title = value or None
+                deck.title = _as_text(value)
                 deck.loaded = deck.loaded or bool(deck.title)
             elif name.endswith("/ArtistName"):
-                deck.artist = value or None
+                deck.artist = _as_text(value)
             elif name.endswith("/TrackLength"):
                 deck.track_length_s = _as_float(value)
             elif name.endswith("/CurrentBPM") and not name.endswith("/Track/CurrentBPM"):
