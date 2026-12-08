@@ -228,16 +228,18 @@
   .t-total { color: var(--muted); font-weight: 600; }
 
   .progress {
-    height: clamp(8px, 1.6vmin, 14px);
-    background: #232830;
+    height: clamp(14px, 2.8vmin, 24px);
+    background: #1b1f26;
+    border: 1px solid var(--card-edge);
     border-radius: 999px;
     overflow: hidden;
   }
   .progress > div {
     height: 100%;
     width: 0%;
-    background: var(--accent);
+    background: linear-gradient(90deg, #5b8def, var(--accent));
     border-radius: 999px;
+    box-shadow: 0 0 14px rgba(138, 180, 248, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
     transition: width 300ms linear;
   }
 
