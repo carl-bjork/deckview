@@ -30,7 +30,7 @@ def test_paused_deck():
 
 
 def test_effective_bpm_applies_pitch():
-    d = DeckState(deck=1, loaded=True, playing=True, bpm=128.0, speed=1.05, beat=64.0,
+    d = DeckState(deck=1, loaded=True, playing=True, bpm=128.0, pitch_pct=5.0, beat=64.0,
                   total_beats=320.0)
     assert d.effective_bpm() == pytest.approx(134.4)
     # elapsed uses the effective (pitch-adjusted) tempo

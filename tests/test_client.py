@@ -51,6 +51,27 @@ def test_statemap_tagged_title_and_artist():
     assert deck.loaded is True
 
 
+def test_statemap_tagged_bool_and_float():
+    # real hardware: Play/SongLoaded/SyncMode -> {"state": bool, "type": 1},
+    # Speed -> {"value": float, "type": 0}
+    client = DeckViewClient()
+    client._statemap_data(
+        [
+            _state("/Engine/Deck1/Play", {"state": True, "type": 1}),
+            _state("/Engine/Deck1/Track/SongLoaded", {"state": True, "type": 1}),
+            _state("/Engine/Deck1/SyncMode", {"state": True, "type": 1}),
+            _state("/Engine/Deck1/SpeedState", {"value": 5.0, "type": 0}),
+            _state("/Engine/Deck1/CurrentBPM", {"value": 128.0, "type": 0}),
+        ]
+    )
+    deck = client.decks[1]
+    assert deck.playing is True
+    assert deck.loaded is True
+    assert deck.sync is True
+    assert deck.pitch_pct == 5.0
+    assert deck.bpm == 128.0
+
+
 def test_statemap_plain_values_still_work():
     client = DeckViewClient()
     client._statemap_data(

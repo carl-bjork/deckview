@@ -25,18 +25,18 @@ class DeckState:
     playing: bool = False
     sync: bool = False
     bpm: float | None = None  # raw track BPM from BeatInfo/StateMap
-    speed: float | None = None  # pitch fader ratio from StateMap (1.0 = neutral)
+    pitch_pct: float | None = None  # pitch offset in % from StateMap SpeedState (0 = neutral)
     beat: float | None = None  # current beat counter from BeatInfo
     total_beats: float | None = None  # total beats of the loaded track
     track_length_s: float | None = None  # from StateMap TrackTrackLength
     last_beat_ts: float = 0.0  # monotonic timestamp of last BeatInfo frame
 
     def effective_bpm(self) -> float | None:
-        """Tempo actually playing: raw BPM adjusted by the pitch fader."""
+        """Tempo actually playing: raw BPM adjusted by the pitch offset."""
         if self.bpm is None:
             return None
-        if self.speed:
-            return self.bpm * self.speed
+        if self.pitch_pct:
+            return self.bpm * (1.0 + self.pitch_pct / 100.0)
         return self.bpm
 
     def elapsed_s(self) -> float | None:

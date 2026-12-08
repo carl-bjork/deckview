@@ -241,8 +241,11 @@ class SimDevice:
             out += [
                 (f"/Engine/Deck{n}/Play", 1 if d.playing else 0),
                 (f"/Engine/Deck{n}/PlayState", 1 if d.playing else 0),
-                (f"/Engine/Deck{n}/CurrentBPM", float(d.bpm * d.speed)),
-                (f"/Engine/Deck{n}/Speed", float(d.speed)),
+                # hardware-faithful: CurrentBPM is the raw track BPM; the
+                # pitch offset is reported separately via SpeedState (%)
+                (f"/Engine/Deck{n}/CurrentBPM", float(d.bpm)),
+                (f"/Engine/Deck{n}/SpeedState", float((d.speed - 1.0) * 100.0)),
+                (f"/Engine/Deck{n}/Speed", float(0.5 + (d.speed - 1.0) * 0.5 / 0.08)),
                 (f"/Engine/Deck{n}/SyncMode", int(d.sync)),
                 (f"/Engine/Deck{n}/Track/SongLoaded", 1 if d.song_loaded else 0),
                 (f"/Engine/Deck{n}/Track/SongName", d.title),
@@ -435,7 +438,7 @@ class SimDevice:
 
             for d in self.decks.values():
                 if d.playing:
-                    new_pos = d.beat_pos + d.bpm / 60.0 * dt
+                    new_pos = d.beat_pos + d.bpm * d.speed / 60.0 * dt
                     if new_pos >= d.total_beats and self.args.loop:
                         new_pos -= d.total_beats  # loop track
                     d.beat_pos = min(new_pos, d.total_beats)

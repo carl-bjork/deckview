@@ -24,7 +24,7 @@ logger = logging.getLogger("deckview")
 STATEMAP_PATHS = [
     "/Engine/Deck{n}/CurrentBPM",
     "/Engine/Deck{n}/Play",
-    "/Engine/Deck{n}/Speed",
+    "/Engine/Deck{n}/SpeedState",
     "/Engine/Deck{n}/SyncMode",
     "/Engine/Deck{n}/Track/SongLoaded",
     "/Engine/Deck{n}/Track/SongName",
@@ -40,35 +40,36 @@ def _deck_number(path: str) -> int | None:
     return None
 
 
+def _unwrap(value):
+    """Unwrap StageLinQ tagged values sent by real Denon hardware:
+    {"value": x, "type": 0} (numeric), {"state": x, "type": 1} (bool),
+    {"string": x, "type": 8} (text). The simulator sends plain scalars.
+    """
+    if isinstance(value, dict):
+        for key in ("value", "state", "string"):
+            if key in value:
+                return value[key]
+        return None
+    return value
+
+
 def _as_float(value) -> float | None:
     try:
-        return float(value)
+        return float(_unwrap(value))
     except (TypeError, ValueError):
         return None
 
 
 def _as_int(value) -> int | None:
     try:
-        return int(float(value))
+        return int(float(_unwrap(value)))
     except (TypeError, ValueError):
         return None
 
 
 def _as_text(value) -> str | None:
-    """Unwrap StageLinQ tagged values.
-
-    Real Denon hardware sends strings as tagged JSON objects
-    (e.g. {"string": "...", "type": 8}); the simulator sends plain strings.
-    """
-    if value is None:
-        return None
-    if isinstance(value, dict):
-        for key in ("string", "value", "text"):
-            if key in value:
-                inner = value[key]
-                return None if inner is None else str(inner)
-        return None
-    return str(value)
+    inner = _unwrap(value)
+    return None if inner is None else str(inner)
 
 
 class DeckViewClient:
@@ -144,8 +145,10 @@ class DeckViewClient:
             changed = True
             if name.endswith("/Play"):
                 deck.playing = bool(_as_int(value))
-            elif name.endswith("/Speed"):
-                deck.speed = _as_float(value)
+            elif name.endswith("/SpeedState"):
+                # pitch offset in percent (e.g. 5.41 = +5.41%); CurrentBPM is
+                # the raw track BPM, so effective tempo = bpm * (1 + pct/100)
+                deck.pitch_pct = _as_float(value)
             elif name.endswith("/SyncMode"):
                 deck.sync = bool(_as_int(value))
             elif name.endswith("/SongLoaded"):
