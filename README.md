@@ -7,8 +7,18 @@ viewable from any browser on the show LAN. See SPEC.md for the full spec.
 
 ## Run
 
-    uv venv .venv && uv pip install --python .venv/bin/python -r PyStageLinQ/test_requirements.txt
-    uv pip install --python .venv/bin/python -e PyStageLinQ
+Recipes live in the `justfile` (`just` lists them):
+
+    just setup        # create .venv, install fork + test deps
+    just dev          # simulator + dashboard together on :8080
+    just run          # dashboard only
+    just sim          # simulator only
+    just test         # library + app tests
+    just harness      # known-data scenario, asserts server JSON
+    just shots        # UI screenshots into shots/
+
+Or by hand:
+
     .venv/bin/python -m app --host 0.0.0.0 --port 8080
 
 The PRIME 2 is autodetected via StagelinQ broadcast (UDP 51337); no IP is
