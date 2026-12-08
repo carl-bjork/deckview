@@ -196,6 +196,7 @@
     border-radius: 999px;
     letter-spacing: 0.04em;
   }
+  .pill-icon { line-height: 1; font-size: 0.8em; transform: translateY(0.02em); }
   .card.playing .state-pill { color: var(--playing); background: rgba(52, 211, 153, 0.12); }
   .card.paused  .state-pill { color: var(--paused);  background: rgba(251, 191, 36, 0.12); }
   .card.empty   .state-pill { color: var(--empty);   background: rgba(107, 114, 128, 0.15); }
@@ -287,7 +288,7 @@
         <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
       <div class="card-bottom">
-        <span class="state-pill" data-f="state">EMPTY</span>
+        <span class="state-pill" data-f="state"><span class="pill-icon"></span><span class="pill-text">EMPTY</span></span>
         <div class="times">
           <span class="t-elapsed" data-f="elapsed">-:--</span>
           <span class="t-remaining" data-f="remaining"></span>
@@ -309,7 +310,7 @@
         <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
       <div class="card-bottom">
-        <span class="state-pill" data-f="state">EMPTY</span>
+        <span class="state-pill" data-f="state"><span class="pill-icon"></span><span class="pill-text">EMPTY</span></span>
         <div class="times">
           <span class="t-elapsed" data-f="elapsed">-:--</span>
           <span class="t-remaining" data-f="remaining"></span>
@@ -358,7 +359,8 @@ function renderDeck(card, d) {
 
   const meta = STATE_META[d.state] || STATE_META.empty;
   const pill = card.querySelector('[data-f="state"]');
-  pill.textContent = meta.icon + " " + meta.text;
+  pill.querySelector(".pill-icon").textContent = meta.icon;
+  pill.querySelector(".pill-text").textContent = meta.text;
 
   const sync = card.querySelector('[data-f="sync"]');
   sync.classList.toggle("on", !!d.sync);
