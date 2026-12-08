@@ -5,7 +5,8 @@ stagelinq_sim.py - Test simulator acting as a Denon DJ PRIME 2 StagelinQ device.
 Emulates a 2-deck standalone player:
   - broadcasts StagelinQ discovery frames on UDP port 51337
   - offers a "main" service (service request) on TCP
-  - offers StateMap and BeatInfo services on TCP
+  - offers StateMap, BeatInfo and FileTransfer services on TCP
+    (FileTransfer serves a synthetic library m.db with waveforms)
 
 Used to validate prime2_monitor.py end-to-end (multiple decks, pause,
 disappear/reappear) without hardware.
@@ -22,8 +23,10 @@ Scenario (seconds of runtime, overridable):
 
 import argparse
 import asyncio
+import sqlite3
 import struct
 import time
+import zlib
 
 from PyStageLinQ.DataClasses import (
     StageLinQDiscoveryData,
@@ -38,6 +41,8 @@ from PyStageLinQ.MessageClasses import (
     StageLinQMessage,
 )
 from PyStageLinQ.Token import StageLinQToken
+
+from sim_library import build_library_db
 
 DISCOVERY_PORT = 51337
 
@@ -92,6 +97,11 @@ class Deck:
     def elapsed(self):
         return self.beat_pos * 60.0 / self.bpm if self.bpm else 0.0
 
+    def network_path(self, source="SIM (Internal)"):
+        return (
+            f"net://simtoken/{source}/Engine Library/Music/Sim/{self.title}.wav"
+        )
+
 
 class SimDevice:
     def __init__(self, args):
@@ -108,6 +118,9 @@ class SimDevice:
         self.statemap_writers = []
         self.beatinfo_writers = []
         self.main_writers = []
+        self.library_db = build_library_db(PLAYLISTS)
+        self.ft_source = "SIM (Internal)"
+        self.ft_db_path = f"/{self.ft_source}/Engine Library/Database2/m.db"
 
     # ------------------------------------------------------------ discovery
 
@@ -163,6 +176,7 @@ class SimDevice:
                     for service, port in (
                         ("StateMap", self.args.statemap_port),
                         ("BeatInfo", self.args.beatinfo_port),
+                        ("FileTransfer", self.args.filetransfer_port),
                     ):
                         frame = StageLinQServiceAnnouncement().encode_frame(
                             StageLinQServiceAnnouncementData(
@@ -253,7 +267,9 @@ class SimDevice:
                 (f"/Engine/Deck{n}/Track/SongLoaded", 1 if d.song_loaded else 0),
                 (f"/Engine/Deck{n}/Track/SongName", d.title),
                 (f"/Engine/Deck{n}/Track/ArtistName", d.artist),
-                (f"/Engine/Deck{n}/Track/TrackName", d.title),
+                (f"/Engine/Deck{n}/Track/TrackName", f"/media/{self.ft_source}/Engine Library/Music/Sim/{d.title}.wav"),
+                (f"/Engine/Deck{n}/Track/TrackNetworkPath", d.network_path(self.ft_source)),
+                (f"/Engine/Deck{n}/Track/TrackUri", ""),
                 (f"/Engine/Deck{n}/Track/TrackLength", d.total_beats * 60.0 / d.bpm),
                 (f"/Engine/Deck{n}/Track/CurrentBPM", float(d.bpm)),
                 (f"/Engine/Deck{n}/Track/CurrentKeyIndex", int(d.key)),
@@ -393,6 +409,74 @@ class SimDevice:
             except (ConnectionResetError, BrokenPipeError):
                 if w in self.beatinfo_writers:
                     self.beatinfo_writers.remove(w)
+
+    # -------------------------------------------------------- filetransfer
+
+    @staticmethod
+    def _ft_frame(code, msgid, body=b""):
+        payload = b"fltx" + struct.pack(">II", code, msgid) + body
+        return struct.pack(">I", len(payload)) + payload
+
+    async def handle_filetransfer(self, reader, writer):
+        """Minimal FileTransfer service: serves the synthetic library m.db."""
+        peer = writer.get_extra_info("peername")
+        print(f"[sim] FileTransfer connection from {peer}", flush=True)
+        try:
+            await reader.readexactly(4)  # id 0
+            await reader.readexactly(16)  # token
+            await self._read_string(reader)  # "FileTransfer"
+            await reader.readexactly(2)  # client port
+            # greeting: Unknown0 + timecode heartbeat, like real hardware
+            writer.write(self._ft_frame(0, 8, b"\x00\x00\x00\x02\x00\x31"))
+            writer.write(self._ft_frame(0x1A, 0x7D2, struct.pack(">I", 0)))
+            txid = 0
+            pending = b""
+            while True:
+                len_buf = await reader.readexactly(4)
+                payload = await reader.readexactly(int.from_bytes(len_buf, "big"))
+                if payload[:4] != b"fltx":
+                    continue
+                _code, cmd = struct.unpack(">II", payload[4:12])
+                body = payload[12:]
+                if cmd == 0x7D2:  # sources
+                    names = [self.ft_source]
+                    resp = struct.pack(">I", len(names))
+                    for nme in names:
+                        b = nme.encode("utf-16-be")
+                        resp += struct.pack(">I", len(b)) + b
+                    resp += b"\x01\x01\x01"
+                    writer.write(self._ft_frame(0, 3, resp))
+                elif cmd == 0x7D1:  # stat
+                    n = struct.unpack(">I", body[:4])[0]
+                    path = body[4 : 4 + n].decode("utf-16-be")
+                    size = len(self.library_db) if path == self.ft_db_path else 0
+                    resp = bytearray(53)
+                    struct.pack_into(">I", resp, 49, size)
+                    writer.write(self._ft_frame(0, 1, bytes(resp)))
+                elif cmd == 0x7D4:  # transfer id
+                    n = struct.unpack(">I", body[:4])[0]
+                    path = body[4 : 4 + n].decode("utf-16-be")
+                    pending = self.library_db if path == self.ft_db_path else b""
+                    txid += 1
+                    writer.write(self._ft_frame(0, 4, struct.pack(">III", 0, len(pending), txid)))
+                elif cmd == 0x7D5:  # chunk range
+                    _z, _txid, _z2, start, _z3, end = struct.unpack(">IIIIII", body)
+                    chunk_size = 4096
+                    for i in range(start, end + 1):
+                        off = i * chunk_size
+                        chunk = pending[off : off + chunk_size]
+                        if not chunk:
+                            break
+                        writer.write(self._ft_frame(0, 5, struct.pack(">III", 0, off, len(chunk)) + chunk))
+                    writer.write(self._ft_frame(0, 2))
+                elif cmd == 0x7D6:  # complete
+                    pass
+                await writer.drain()
+        except (asyncio.IncompleteReadError, ConnectionResetError, BrokenPipeError):
+            pass
+        finally:
+            print(f"[sim] FileTransfer connection closed {peer}", flush=True)
+            writer.close()
 
     # ------------------------------------------------------------ scenario
 
@@ -563,10 +647,13 @@ class SimDevice:
         bi_srv = await asyncio.start_server(
             self.handle_beatinfo, "0.0.0.0", self.args.beatinfo_port
         )
+        ft_srv = await asyncio.start_server(
+            self.handle_filetransfer, "0.0.0.0", self.args.filetransfer_port
+        )
         print(
             f"[sim] PRIME 2 simulator up: "
             f"svc={self.args.service_port} statemap={self.args.statemap_port} "
-            f"beatinfo={self.args.beatinfo_port}",
+            f"beatinfo={self.args.beatinfo_port} filetransfer={self.args.filetransfer_port}",
             flush=True,
         )
 
@@ -575,7 +662,7 @@ class SimDevice:
             asyncio.create_task(self.beatinfo_stream()),
             asyncio.create_task(self.playback_engine()),
         ]
-        async with main_srv, sm_srv, bi_srv:
+        async with main_srv, sm_srv, bi_srv, ft_srv:
             await asyncio.gather(*tasks)
 
 
@@ -585,6 +672,7 @@ def main():
     parser.add_argument("--service-port", type=int, default=51338)
     parser.add_argument("--statemap-port", type=int, default=51339)
     parser.add_argument("--beatinfo-port", type=int, default=51340)
+    parser.add_argument("--filetransfer-port", type=int, default=51341)
     parser.add_argument("--deck2-play-at", type=float, default=20)
     parser.add_argument("--deck2-pause-at", type=float, default=40)
     parser.add_argument("--deck2-resume-at", type=float, default=60)

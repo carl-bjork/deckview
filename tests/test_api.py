@@ -113,6 +113,25 @@ def test_api_state_contract(sim_and_server):
     assert d2["loaded"] is True
 
 
+def test_waveform_in_snapshot(sim_and_server):
+    """The sim serves a synthetic library over FileTransfer; once the client
+    has downloaded it, loaded decks must carry a downsampled 3-band waveform."""
+    base = sim_and_server
+    snap = _wait_state(
+        base,
+        lambda s: s["device"]["online"]
+        and all(
+            d["loaded"] and isinstance(d.get("waveform"), list) and len(d["waveform"]) == 240
+            for d in s["decks"]
+        ),
+        timeout=25.0,
+    )
+    for d in snap["decks"]:
+        assert d["loaded"] and isinstance(d.get("waveform"), list)
+        assert len(d["waveform"]) == 240
+        assert all(len(col) == 3 and all(0 <= v <= 255 for v in col) for col in d["waveform"])
+
+
 def test_elapsed_time_advances(sim_and_server):
     base = sim_and_server
     a = _wait_state(base, lambda s: s["device"]["online"]
@@ -174,7 +193,7 @@ def muted_sim_and_server():
          # distinct TCP ports: the module-scoped sim of the other fixture may
          # still be alive (same-scope fixtures overlap), and 51338 would clash
          "--service-port", "51438", "--statemap-port", "51439",
-         "--beatinfo-port", "51440"],
+         "--beatinfo-port", "51440", "--filetransfer-port", "51441"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     server = subprocess.Popen(
@@ -229,7 +248,7 @@ def mute_cycle_sim_and_server():
          "--announce-to", "127.0.0.1",
          # distinct TCP ports: same-scope fixtures overlap, 51338 would clash
          "--service-port", "51538", "--statemap-port", "51539",
-         "--beatinfo-port", "51540"],
+         "--beatinfo-port", "51540", "--filetransfer-port", "51541"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     server = subprocess.Popen(

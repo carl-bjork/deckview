@@ -9,6 +9,7 @@ server.py).
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 
@@ -17,10 +18,12 @@ from PyStageLinQ import EngineServices
 from PyStageLinQ.DataClasses import StageLinQStateMapData
 
 from .model import DECKS, DeckState, build_snapshot
+from .waveform import WaveformLibrary
 
 logger = logging.getLogger("deckview")
 
-# StateMap paths subscribed per deck (technician-facing subset).
+# StateMap paths subscribed per deck (technician-facing subset, plus the
+# track identity paths used to look up waveforms in the library database).
 STATEMAP_PATHS = [
     "/Engine/Deck{n}/CurrentBPM",
     "/Engine/Deck{n}/Play",
@@ -30,6 +33,9 @@ STATEMAP_PATHS = [
     "/Engine/Deck{n}/Track/SongName",
     "/Engine/Deck{n}/Track/ArtistName",
     "/Engine/Deck{n}/Track/TrackLength",
+    "/Engine/Deck{n}/Track/TrackUri",
+    "/Engine/Deck{n}/Track/TrackNetworkPath",
+    "/Engine/Deck{n}/Track/TrackName",
 ]
 
 
@@ -76,6 +82,7 @@ class DeckViewClient:
     def __init__(self, name: str = "deckview", on_update=None, bind_device: str | None = None):
         self.decks = {n: DeckState(deck=n) for n in DECKS}
         self.device = {"name": None, "ip": None, "online": False}
+        self.waveforms = WaveformLibrary()
         self.on_update = on_update
         self.pylq = PyStageLinQ(
             new_device_found_callback=self._device_found,
@@ -110,6 +117,7 @@ class DeckViewClient:
         service_list = service_list or []
         state_map = next((s for s in service_list if s.service == "StateMap"), None)
         beat_info = next((s for s in service_list if s.service == "BeatInfo"), None)
+        file_transfer = next((s for s in service_list if s.service == "FileTransfer"), None)
 
         if state_map is not None:
             sub_list = {p.format(n=n): p.format(n=n) for n in DECKS for p in STATEMAP_PATHS}
@@ -124,7 +132,35 @@ class DeckViewClient:
         else:
             logger.warning("Device offers no BeatInfo service")
 
+        if file_transfer is not None:
+            ft = self.pylq.subscribe_to_filetransfer(file_transfer)
+            if ft is not None:
+                asyncio.create_task(self._load_waveforms(ft))
+                logger.info("Subscribed to FileTransfer (waveform library)")
+        else:
+            logger.warning("Device offers no FileTransfer service (no waveforms)")
+
         self._broadcast("device_online")
+
+    async def _load_waveforms(self, ft) -> None:
+        """Download the player's library database once per connection and
+        attach waveforms to any already-loaded decks."""
+        try:
+            await asyncio.sleep(1.0)  # let the FileTransfer subscribe connect
+            ok = await self.waveforms.load(ft)
+            if ok:
+                for n, deck in self.decks.items():
+                    self._attach_waveform(deck)
+                self._broadcast("waveforms")
+        except Exception as e:
+            logger.warning("Waveform library load failed: %s", e)
+
+    def _attach_waveform(self, deck: DeckState) -> None:
+        deck.waveform = self.waveforms.lookup(
+            track_uri=deck.track_uri,
+            network_path=deck.network_path,
+            track_name=deck.track_name,
+        )
 
     def _device_lost(self, ip: str) -> None:
         if self.device.get("ip") == ip or self.device.get("online"):
@@ -154,11 +190,23 @@ class DeckViewClient:
                 deck.sync = bool(_as_int(value))
             elif name.endswith("/SongLoaded"):
                 deck.loaded = bool(_as_int(value))
-            elif name.endswith("/SongName") or name.endswith("/TrackName"):
+                if not deck.loaded:
+                    deck.waveform = None
+            elif name.endswith("/SongName"):
+                # display title; TrackName on real hardware is a file path
                 deck.title = _as_text(value)
                 deck.loaded = deck.loaded or bool(deck.title)
             elif name.endswith("/ArtistName"):
                 deck.artist = _as_text(value)
+            elif name.endswith("/Track/TrackUri"):
+                deck.track_uri = _as_text(value) or None
+                self._attach_waveform(deck)
+            elif name.endswith("/Track/TrackNetworkPath"):
+                deck.network_path = _as_text(value) or None
+                self._attach_waveform(deck)
+            elif name.endswith("/Track/TrackName"):
+                deck.track_name = _as_text(value) or None
+                self._attach_waveform(deck)
             elif name.endswith("/TrackLength"):
                 deck.track_length_s = _as_float(value)
             elif name.endswith("/CurrentBPM") and not name.endswith("/Track/CurrentBPM"):

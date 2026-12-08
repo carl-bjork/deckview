@@ -30,6 +30,11 @@ class DeckState:
     total_beats: float | None = None  # total beats of the loaded track
     track_length_s: float | None = None  # from StateMap TrackTrackLength
     last_beat_ts: float = 0.0  # monotonic timestamp of last BeatInfo frame
+    # track identity for waveform lookup (raw StateMap strings)
+    track_uri: str | None = None
+    network_path: str | None = None
+    track_name: str | None = None
+    waveform: list | None = None  # downsampled [[low, mid, high], ...] or None
 
     def effective_bpm(self) -> float | None:
         """Tempo actually playing: raw BPM adjusted by the pitch offset."""
@@ -90,6 +95,7 @@ def deck_to_dict(deck: DeckState) -> dict:
         "remaining_s": _round(deck.remaining_s()),
         "total_s": _round(deck.total_s()),
         "progress": _round(deck.progress(), 6),
+        "waveform": deck.waveform,
     }
 
 

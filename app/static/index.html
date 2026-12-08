@@ -176,6 +176,14 @@
   }
   .bpm small { font-size: 0.32em; color: var(--muted); font-weight: 600; letter-spacing: 0.12em; margin-left: 0.3em; }
 
+  .wave {
+    display: none;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: clamp(36px, 8vmin, 90px);
+    margin-top: clamp(0.6rem, 2vmin, 1.2rem);
+  }
+
   /* ---------- bottom block: state pill, time row, progress ---------- */
   .card-bottom {
     flex: 0 0 auto;
@@ -289,6 +297,7 @@
         <div class="artist" data-f="artist"></div>
         <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
+      <canvas class="wave" data-f="waveform"></canvas>
       <div class="card-bottom">
         <span class="state-pill" data-f="state"><span class="pill-icon"></span><span class="pill-text">EMPTY</span></span>
         <div class="times">
@@ -311,6 +320,7 @@
         <div class="artist" data-f="artist"></div>
         <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
+      <canvas class="wave" data-f="waveform"></canvas>
       <div class="card-bottom">
         <span class="state-pill" data-f="state"><span class="pill-icon"></span><span class="pill-text">EMPTY</span></span>
         <div class="times">
@@ -350,6 +360,45 @@ function fmtBpm(b) {
 
 function cardEl(n) { return document.getElementById("card-" + n); }
 
+/* 3-band waveform (low/mid/high per column) with a playhead at progress. */
+const BAND_COLORS = ["#5b8def", "#34d399", "#fbbf24"];
+
+function drawWaveform(canvas, cols, progress) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const n = cols.length;
+  const mid = h / 2;
+  const playX = (progress || 0) * w;
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * w;
+    const played = x <= playX;
+    ctx.globalAlpha = played ? 1.0 : 0.35;
+    const col = cols[i];
+    for (let b = 0; b < 3; b++) {
+      const v = col[b] / 255;
+      if (v <= 0) continue;
+      const bh = v * mid;
+      const bw = w / n + 1;
+      // bands stacked outward from the center: low innermost, high outermost
+      ctx.fillStyle = BAND_COLORS[b];
+      ctx.fillRect(x, mid - bh, bw, bh * 2);
+    }
+  }
+  ctx.globalAlpha = 1;
+  if (progress !== null && progress !== undefined && progress > 0) {
+    ctx.fillStyle = "rgba(232, 234, 237, 0.85)";
+    ctx.fillRect(playX - 1, 0, 2, h);
+  }
+}
+
 function renderDeck(card, d) {
   card.classList.remove("playing", "paused", "empty");
   card.classList.add(d.state);
@@ -376,6 +425,15 @@ function renderDeck(card, d) {
   const bar = card.querySelector('[data-f="progress"]');
   bar.style.width = (d.progress !== null && d.progress !== undefined)
     ? (d.progress * 100).toFixed(1) + "%" : "0%";
+
+  const wave = card.querySelector('canvas.wave');
+  if (d.state === "empty" || !d.waveform || !d.waveform.length) {
+    wave.style.display = "none";
+    wave.getContext("2d").clearRect(0, 0, wave.width, wave.height);
+  } else {
+    wave.style.display = "block";
+    drawWaveform(wave, d.waveform, d.progress);
+  }
 }
 
 function render(snap) {
