@@ -201,7 +201,7 @@
   .card.empty   .state-pill { color: var(--empty);   background: rgba(107, 114, 128, 0.15); }
   .sync-badge {
     display: none;
-    align-self: flex-start;
+    margin-left: auto;
     color: var(--accent);
     border: 1px solid var(--accent);
     border-radius: 6px;
@@ -278,6 +278,7 @@
       <div class="card-head">
         <span class="deck-label">DECK 1</span>
         <span class="led"></span>
+        <span class="sync-badge" data-f="sync">SYNC</span>
       </div>
       <div class="track">
         <div class="title" data-f="title">No track loaded</div>
@@ -286,7 +287,6 @@
       </div>
       <div class="card-bottom">
         <span class="state-pill" data-f="state">EMPTY</span>
-        <span class="sync-badge" data-f="sync">SYNC</span>
         <div class="times">
           <span class="t-elapsed" data-f="elapsed">-:--</span>
           <span class="t-remaining" data-f="remaining"></span>
@@ -300,6 +300,7 @@
       <div class="card-head">
         <span class="deck-label">DECK 2</span>
         <span class="led"></span>
+        <span class="sync-badge" data-f="sync">SYNC</span>
       </div>
       <div class="track">
         <div class="title" data-f="title">No track loaded</div>
@@ -308,7 +309,6 @@
       </div>
       <div class="card-bottom">
         <span class="state-pill" data-f="state">EMPTY</span>
-        <span class="sync-badge" data-f="sync">SYNC</span>
         <div class="times">
           <span class="t-elapsed" data-f="elapsed">-:--</span>
           <span class="t-remaining" data-f="remaining"></span>
