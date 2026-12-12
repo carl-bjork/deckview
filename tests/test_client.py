@@ -4,9 +4,17 @@ Real Denon hardware sends string StateMap values as tagged JSON objects
 ({"string": ..., "type": 8}); the simulator sends plain values. Both must
 end up as plain strings in the deck model.
 """
+import os
+import sys
+
 from PyStageLinQ.DataClasses import StageLinQStateMapData
 
 from app.client import DeckViewClient, _as_text
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "tools"))
+
+from sim_library import build_library_db
 
 
 def _state(path, value):
@@ -85,3 +93,31 @@ def test_statemap_plain_values_still_work():
     assert deck.title == "Vinyl Days"
     assert deck.playing is True
     assert deck.bpm == 124.0
+
+
+def test_waveform_reattaches_on_reload_without_identity_change():
+    # Real hardware StateMap only pushes a parameter when its value changes:
+    # ejecting and reloading the SAME track sends SongLoaded 0 -> 1 but no
+    # TrackUri/TrackNetworkPath/TrackName update. The waveform must still come
+    # back on the SongLoaded 1 (previously it stayed None until a manual
+    # "reload waveforms").
+    client = DeckViewClient()
+    client.waveforms._index(build_library_db({1: [("Midnight Runner", "Neon Coast", 128.0, 496.0, 8)]}))
+    net_path = "net://abc/SIM (Internal)/Engine Library/Music/Sim/Midnight Runner.wav"
+
+    client._statemap_data(
+        [
+            _state("/Engine/Deck1/Track/SongLoaded", 1),
+            _state("/Engine/Deck1/Track/TrackNetworkPath", net_path),
+        ]
+    )
+    deck = client.decks[1]
+    assert deck.waveform is not None and len(deck.waveform) == 1025
+
+    client._statemap_data([_state("/Engine/Deck1/Track/SongLoaded", 0)])
+    assert deck.waveform is None
+
+    # same track loaded again: only SongLoaded changes, identity does not
+    client._statemap_data([_state("/Engine/Deck1/Track/SongLoaded", 1)])
+    assert deck.loaded is True
+    assert deck.waveform is not None and len(deck.waveform) == 1025

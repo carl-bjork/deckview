@@ -219,6 +219,11 @@ class DeckViewClient:
                 deck.loaded = bool(_as_int(value))
                 if not deck.loaded:
                     deck.waveform = None
+                else:
+                    # Re-attach on every load: StateMap only pushes the track
+                    # identity paths when they *change*, so reloading the same
+                    # track sends SongLoaded but no identity update.
+                    self._attach_waveform(deck)
             elif name.endswith("/SongName"):
                 # display title; TrackName on real hardware is a file path
                 deck.title = _as_text(value)
