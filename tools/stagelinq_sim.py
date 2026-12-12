@@ -74,11 +74,11 @@ PLAYLISTS = {
 }
 
 
-# Free-text track comments (Engine "Comment" metadata); empty string = none.
-COMMENTS = {
-    "Midnight Runner": "Gitarr",
-    "Vinyl Days": "Gitarr",
-    "Slow Burn": "Live intro",
+# Star ratings (Engine "Rating" metadata, 0-5); unrated tracks default to 0.
+RATINGS = {
+    "Midnight Runner": 5,
+    "Vinyl Days": 5,
+    "Slow Burn": 3,
 }
 
 
@@ -87,7 +87,7 @@ class Deck:
         self.n = n
         self.title = title
         self.artist = artist
-        self.comment = COMMENTS.get(title, "")
+        self.rating = RATINGS.get(title, 0)
         self.bpm = bpm
         self.total_beats = total_beats
         self.key = key
@@ -276,7 +276,7 @@ class SimDevice:
                 (f"/Engine/Deck{n}/Track/SongLoaded", 1 if d.song_loaded else 0),
                 (f"/Engine/Deck{n}/Track/SongName", d.title),
                 (f"/Engine/Deck{n}/Track/ArtistName", d.artist),
-                (f"/Engine/Deck{n}/Track/Comment", d.comment),
+                (f"/Engine/Deck{n}/Track/Rating", d.rating),
                 (f"/Engine/Deck{n}/Track/TrackName", f"/media/{self.ft_source}/Engine Library/Music/Sim/{d.title}.wav"),
                 (f"/Engine/Deck{n}/Track/TrackNetworkPath", d.network_path(self.ft_source)),
                 (f"/Engine/Deck{n}/Track/TrackUri", ""),
@@ -496,7 +496,7 @@ class SimDevice:
         pl = PLAYLISTS[deck_no]
         d.track_index = (d.track_index + 1) % len(pl)
         title, artist, bpm, total, key = pl[d.track_index]
-        d.title, d.artist, d.comment = title, artist, COMMENTS.get(title, "")
+        d.title, d.artist, d.rating = title, artist, RATINGS.get(title, 0)
         d.bpm, d.total_beats, d.key = bpm, total, key
         d.beat_pos = 0.0
         print(

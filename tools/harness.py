@@ -163,8 +163,8 @@ def main() -> int:
             check("deck1 bpm ~128", d1["bpm"] is not None and abs(d1["bpm"] - 128.0) < 1.0,
                   f"bpm={d1['bpm']}")
             check("deck1 has title/artist", bool(d1["title"]) and bool(d1["artist"]))
-            check("deck1 comment is 'Gitarr'", d1.get("comment") == "Gitarr",
-                  f"comment={d1.get('comment')!r}")
+            check("deck1 rating is 5 stars (Gitarr)", d1.get("rating") == 5,
+                  f"rating={d1.get('rating')!r}")
             check("deck1 total_s > 100", d1["total_s"] is not None and d1["total_s"] > 100,
                   f"total={d1['total_s']}")
             check("elapsed+remaining ~= total",

@@ -95,17 +95,16 @@ def test_statemap_plain_values_still_work():
     assert deck.bpm == 124.0
 
 
-def test_statemap_comment():
+def test_statemap_rating():
     client = DeckViewClient()
     client._statemap_data([
-        _state("/Engine/Deck1/Track/Comment", {"string": "Gitarr", "type": 8}),
+        _state("/Engine/Deck1/Track/Rating", {"value": 5, "type": 0}),
     ])
-    assert client.decks[1].comment == "Gitarr"
-    # empty comment clears the field
+    assert client.decks[1].rating == 5
     client._statemap_data([
-        _state("/Engine/Deck1/Track/Comment", {"string": "", "type": 8}),
+        _state("/Engine/Deck1/Track/Rating", 0),
     ])
-    assert client.decks[1].comment is None
+    assert client.decks[1].rating == 0
 
 
 def test_waveform_reattaches_on_reload_without_identity_change():

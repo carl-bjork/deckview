@@ -196,7 +196,7 @@
     white-space: nowrap;
   }
   .card.empty .title { color: var(--muted); font-weight: 600; }
-  .comment {
+  .badge {
     display: inline-block;
     margin-top: 0.35em;
     color: var(--accent);
@@ -211,7 +211,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .comment[hidden] { display: none; }
+  .badge[hidden] { display: none; }
 
   .bpm {
     margin-top: clamp(0.6rem, 2vmin, 1.2rem);
@@ -358,7 +358,7 @@
       <div class="track">
         <div class="title" data-f="title">No track loaded</div>
         <div class="artist" data-f="artist"></div>
-        <div class="comment" data-f="comment" hidden></div>
+        <div class="badge" data-f="badge" hidden></div>
         <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
       <canvas class="wave" data-f="waveform"></canvas>
@@ -382,7 +382,7 @@
       <div class="track">
         <div class="title" data-f="title">No track loaded</div>
         <div class="artist" data-f="artist"></div>
-        <div class="comment" data-f="comment" hidden></div>
+        <div class="badge" data-f="badge" hidden></div>
         <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
       <canvas class="wave" data-f="waveform"></canvas>
@@ -565,10 +565,11 @@ function renderDeck(card, d) {
   const set = (f, v) => { const el = card.querySelector(`[data-f="${f}"]`); if (el) el.textContent = v; };
   set("title", d.title || "No track loaded");
   set("artist", d.artist || "");
-  const comment = card.querySelector('[data-f="comment"]');
-  if (comment) {
-    comment.hidden = !d.comment;
-    comment.textContent = d.comment || "";
+  // 5/5 stars marks the track as "Gitarr"
+  const badge = card.querySelector('[data-f="badge"]');
+  if (badge) {
+    badge.hidden = d.rating !== 5;
+    badge.textContent = d.rating === 5 ? "Gitarr" : "";
   }
   set("bpm", d.state === "empty" ? "--" : fmtBpm(d.effective_bpm ?? d.bpm));
 
