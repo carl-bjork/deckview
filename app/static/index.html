@@ -451,10 +451,13 @@ function cardEl(n) { return document.getElementById("card-" + n); }
 /* 3-band waveform (low/mid/high per column) in a sliding time window
    centered on the playhead, so the visible detail stays high-res. */
 const BAND_COLORS = ["#5b8def", "#34d399", "#fbbf24"];
+// grey variants (same relative brightness per band) for a paused deck
+const BAND_COLORS_GREY = ["#6e747b", "#9aa0a6", "#c2c7cc"];
 const WAVE_WINDOW_S = 15; // visible window width in seconds
 const WAVE_HISTORY_S = 2; // seconds of already-played audio shown left of the playhead
 
-function drawWaveform(canvas, cols, elapsedS, totalS) {
+function drawWaveform(canvas, cols, elapsedS, totalS, paused) {
+  const bandColors = paused ? BAND_COLORS_GREY : BAND_COLORS;
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
@@ -503,7 +506,7 @@ function drawWaveform(canvas, cols, elapsedS, totalS) {
   const drawBands = (alpha) => {
     ctx.globalAlpha = alpha;
     for (let b = 0; b < 3; b++) {
-      ctx.fillStyle = BAND_COLORS[b];
+      ctx.fillStyle = bandColors[b];
       ctx.beginPath();
       for (let k = 0; k < samples; k++) {
         const x = (k / (samples - 1)) * w;
@@ -569,7 +572,7 @@ function renderDeck(card, d) {
     wave.getContext("2d").clearRect(0, 0, wave.width, wave.height);
   } else {
     wave.style.display = "block";
-    drawWaveform(wave, d.waveform, d.elapsed_s, d.total_s);
+    drawWaveform(wave, d.waveform, d.elapsed_s, d.total_s, d.state === "paused");
   }
 }
 
@@ -607,7 +610,7 @@ function tick() {
     }
     const wave = card.querySelector("canvas.wave");
     if (wave && wave.style.display !== "none" && d.waveform && d.waveform.length) {
-      drawWaveform(wave, d.waveform, elapsed, d.total_s);
+      drawWaveform(wave, d.waveform, elapsed, d.total_s, d.state === "paused");
     }
   }
   if (!online) return;
