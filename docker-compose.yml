@@ -1,0 +1,36 @@
+# deckview — deploy on the show-LAN server with:
+#
+#     docker compose up -d --build
+#
+# Then open http://<server>:8080/ from any browser on the LAN.
+services:
+  deckview:
+    build: .
+    # Tag comes from DECKVIEW_VERSION (the justfile sets it to the content-hash
+    # VERSION); falls back to "latest" for plain `docker compose` usage.
+    image: deckview:${DECKVIEW_VERSION:-latest}
+    container_name: deckview
+    # Host networking is required: the PRIME 2 announces itself via UDP
+    # broadcast on port 51337, which Docker's bridge/NAT cannot deliver
+    # into the container. With host networking the dashboard is reachable
+    # on the server's own IP, port 8080 — no ports: mapping needed.
+    # (Linux only; on macOS/Windows use the commented bridge variant below.)
+    network_mode: host
+    restart: unless-stopped
+    command: ["python", "-m", "app", "--host", "0.0.0.0", "--port", "8080"]
+    # Bridge-mode alternative (no StagelinQ autodiscovery through NAT —
+    # only useful with a simulator on the same docker network):
+    # ports:
+    #   - "8080:8080"
+
+  # Optional fake PRIME 2 for testing on a server without hardware:
+  #   docker compose --profile sim up -d
+  # Shares host networking so its broadcasts reach the deckview container.
+  sim:
+    build: .
+    image: deckview:${DECKVIEW_VERSION:-latest}
+    profiles: ["sim"]
+    container_name: deckview-sim
+    network_mode: host
+    restart: unless-stopped
+    command: ["python", "tools/stagelinq_sim.py", "--loop"]

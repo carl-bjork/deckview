@@ -25,6 +25,26 @@ The PRIME 2 is autodetected via StagelinQ broadcast (UDP 51337); no IP is
 configured. Open http://<host>:8080/ — endpoints: `/` (dashboard),
 `/api/state` (JSON snapshot), `/events` (SSE, beat-driven + 1 Hz heartbeat).
 
+## Docker (server deployment)
+
+`Dockerfile` + `docker-compose.yml` package the app exactly as tested locally:
+
+    just docker-up                      # build + start locally (host networking, :8080)
+    just docker-push                    # build, push and start on the server (10.0.0.55)
+    just docker-down                    # stop the local deployment
+
+Images are version-tagged by content: the justfile sets `VERSION` to the last
+6 chars of the sha256 over all Python files copied into the image (`app/`,
+`tools/`, `PyStageLinQ/`), and builds/deploys use `deckview:$VERSION` (compose
+reads it from `DECKVIEW_VERSION`, defaulting to `latest`). Any `.py` change
+therefore produces a new tag and a fresh container on `docker compose up -d`.
+
+The container uses **host networking** (Linux): the PRIME 2 announces itself
+via UDP broadcast on port 51337, which Docker's bridge NAT cannot deliver into
+a container. With host networking the dashboard is on the server's own IP,
+port 8080 — no port mapping needed. The image runs as a non-root user and has a
+healthcheck against `/api/state`.
+
 ## Validate without hardware
 
     .venv/bin/python tools/stagelinq_sim.py --loop     # fake PRIME 2

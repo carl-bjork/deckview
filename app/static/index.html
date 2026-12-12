@@ -333,6 +333,7 @@
   </main>
 
   <footer>
+    <span id="version"></span>
     <span id="stream-status" class="stale">connecting…</span>
     <span id="last-update"></span>
   </footer>
@@ -383,45 +384,56 @@ function drawWaveform(canvas, cols, elapsedS, totalS) {
   // window in track-seconds; fall back to the whole track if unknown/short.
   // playhead sits WAVE_HISTORY_S from the left edge, rest is upcoming audio.
   const useWindow = totalS && totalS > WAVE_WINDOW_S && elapsedS !== null && elapsedS !== undefined;
-  let winStart = 0, winEnd = null;
+  let winStart = 0, winEnd = 0, playFrac = 0;
   if (useWindow) {
     winStart = Math.min(Math.max(elapsedS - WAVE_HISTORY_S, 0), totalS - WAVE_WINDOW_S);
     winEnd = winStart + WAVE_WINDOW_S;
+    playFrac = Math.min(Math.max((elapsedS - winStart) / WAVE_WINDOW_S, 0), 1);
   } else {
     totalS = null; // whole-track fallback: columns map directly to pixels
   }
-  const frac = (s) => (useWindow ? (s - winStart) / (winEnd - winStart) : s);
-  // map window to columns: column i covers fraction i/(n-1) of the track
-  const i0 = useWindow ? Math.max(0, Math.floor((winStart / totalS) * (n - 1))) : 0;
-  const i1 = useWindow ? Math.min(n - 1, Math.ceil((winEnd / totalS) * (n - 1))) : n - 1;
-  const visN = Math.max(1, i1 - i0 + 1);
-  const playX = totalS ? Math.min(Math.max(frac(elapsedS || 0), 0), 1) * w : 0;
-  const step = w / Math.max(1, visN - 1);
 
-  // draw each band as a smooth filled shape (columns interpolated with lines)
-  // instead of discrete bars, so low-res data doesn't look blocky
+  // Map the window to FRACTIONAL column positions and linearly interpolate
+  // between adjacent columns, so the sliding window moves pixel-smoothly
+  // instead of jumping one whole column at a time mid-track.
+  const c0 = useWindow ? (winStart / totalS) * (n - 1) : 0;
+  const c1 = useWindow ? (winEnd / totalS) * (n - 1) : n - 1;
+  const samples = Math.max(2, Math.min(Math.ceil(w), 2048)); // ~one sample per pixel
+  const sampleAt = (k) => {
+    const cf = c0 + (k / (samples - 1)) * (c1 - c0); // fractional column index
+    const i = Math.min(Math.floor(cf), n - 1);
+    const j = Math.min(i + 1, n - 1);
+    const f = Math.min(Math.max(cf - i, 0), 1);
+    const a = cols[i], b = cols[j];
+    return [(a[0] + (b[0] - a[0]) * f) / 255,
+            (a[1] + (b[1] - a[1]) * f) / 255,
+            (a[2] + (b[2] - a[2]) * f) / 255];
+  };
+
+  // draw each band as a smooth filled shape instead of discrete bars,
+  // so low-res data doesn't look blocky
   const drawBands = (alpha) => {
     ctx.globalAlpha = alpha;
     for (let b = 0; b < 3; b++) {
       ctx.fillStyle = BAND_COLORS[b];
       ctx.beginPath();
-      let started = false;
-      for (let k = 0; k < visN; k++) {
-        const v = cols[i0 + k][b] / 255;
-        const x = k * step;
-        const yTop = mid - v * mid;
-        if (!started) { ctx.moveTo(x, mid); ctx.lineTo(x, yTop); started = true; }
+      for (let k = 0; k < samples; k++) {
+        const x = (k / (samples - 1)) * w;
+        const yTop = mid - sampleAt(k)[b] * mid;
+        if (k === 0) { ctx.moveTo(x, mid); ctx.lineTo(x, yTop); }
         else ctx.lineTo(x, yTop);
       }
-      for (let k = visN - 1; k >= 0; k--) {
-        const v = cols[i0 + k][b] / 255;
-        ctx.lineTo(k * step, mid + v * mid);
+      for (let k = samples - 1; k >= 0; k--) {
+        const x = (k / (samples - 1)) * w;
+        ctx.lineTo(x, mid + sampleAt(k)[b] * mid);
       }
       ctx.closePath();
       ctx.fill();
     }
     ctx.globalAlpha = 1;
   };
+
+  const playX = useWindow ? playFrac * w : 0;
 
   drawBands(0.35); // upcoming, dimmed
   if (playX > 0) {
@@ -488,8 +500,10 @@ function tick() {
     const card = cardEl(d.deck);
     if (!card) continue;
     let elapsed = d.elapsed_s, progress = d.progress;
-    if (d.state === "playing" && d.elapsed_s !== null && d.effective_bpm) {
-      elapsed = Math.min(d.elapsed_s + dt * d.effective_bpm / 60, d.total_s ?? Infinity);
+    if (d.state === "playing" && d.elapsed_s !== null) {
+      // elapsed_s is real seconds (beat * 60 / effective_bpm), so it advances
+      // 1s per real second — not at the tempo rate.
+      elapsed = Math.min(d.elapsed_s + dt, d.total_s ?? Infinity);
       progress = d.total_s ? Math.min(elapsed / d.total_s, 1) : 0;
     }
     const bar = card.querySelector('[data-f="progress"]');
@@ -535,6 +549,15 @@ function render(snap) {
   const t = new Date(snap.server_time * 1000);
   document.getElementById("last-update").textContent =
     "last update " + t.toLocaleTimeString("en-GB", { hour12: false });
+  // footer: "v<hash> · built YYYY-MM-DD HH:MM UTC" (empty when run locally)
+  const ver = snap.version ? "v" + snap.version : "";
+  let built = "";
+  if (snap.build_date && snap.build_date !== "unknown") {
+    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(snap.build_date);
+    if (m) built = "built " + m[1] + " " + m[2] + " UTC";
+  }
+  document.getElementById("version").textContent =
+    [ver, built].filter(Boolean).join(" \u00B7 ");
 
   // beat LED pulse on beat frames for playing decks
   if (snap.kind === "beat") {

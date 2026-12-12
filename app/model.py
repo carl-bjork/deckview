@@ -6,6 +6,7 @@ into the JSON contract served on /api/state and pushed on /events.
 """
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field
 
@@ -105,6 +106,9 @@ def build_snapshot(device: dict, decks: dict[int, DeckState], kind: str = "snaps
     return {
         "kind": kind,
         "server_time": server_time if server_time is not None else time.time(),
+        # image version tag + build time (build-args in Docker); None locally
+        "version": os.environ.get("DECKVIEW_VERSION"),
+        "build_date": os.environ.get("DECKVIEW_BUILD_DATE"),
         "device": {
             "name": device.get("name"),
             "ip": device.get("ip"),
