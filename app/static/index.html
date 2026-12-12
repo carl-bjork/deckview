@@ -196,6 +196,22 @@
     white-space: nowrap;
   }
   .card.empty .title { color: var(--muted); font-weight: 600; }
+  .comment {
+    display: inline-block;
+    margin-top: 0.35em;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: clamp(0.7rem, 1.9vmin, 1rem);
+    padding: 0.1em 0.6em;
+    letter-spacing: 0.05em;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .comment[hidden] { display: none; }
 
   .bpm {
     margin-top: clamp(0.6rem, 2vmin, 1.2rem);
@@ -342,6 +358,7 @@
       <div class="track">
         <div class="title" data-f="title">No track loaded</div>
         <div class="artist" data-f="artist"></div>
+        <div class="comment" data-f="comment" hidden></div>
         <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
       <canvas class="wave" data-f="waveform"></canvas>
@@ -365,6 +382,7 @@
       <div class="track">
         <div class="title" data-f="title">No track loaded</div>
         <div class="artist" data-f="artist"></div>
+        <div class="comment" data-f="comment" hidden></div>
         <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
       <canvas class="wave" data-f="waveform"></canvas>
@@ -547,6 +565,11 @@ function renderDeck(card, d) {
   const set = (f, v) => { const el = card.querySelector(`[data-f="${f}"]`); if (el) el.textContent = v; };
   set("title", d.title || "No track loaded");
   set("artist", d.artist || "");
+  const comment = card.querySelector('[data-f="comment"]');
+  if (comment) {
+    comment.hidden = !d.comment;
+    comment.textContent = d.comment || "";
+  }
   set("bpm", d.state === "empty" ? "--" : fmtBpm(d.effective_bpm ?? d.bpm));
 
   const meta = STATE_META[d.state] || STATE_META.empty;

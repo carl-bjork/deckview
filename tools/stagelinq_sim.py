@@ -74,11 +74,20 @@ PLAYLISTS = {
 }
 
 
+# Free-text track comments (Engine "Comment" metadata); empty string = none.
+COMMENTS = {
+    "Midnight Runner": "Gitarr",
+    "Vinyl Days": "Gitarr",
+    "Slow Burn": "Live intro",
+}
+
+
 class Deck:
     def __init__(self, n, title, artist, bpm, total_beats, key):
         self.n = n
         self.title = title
         self.artist = artist
+        self.comment = COMMENTS.get(title, "")
         self.bpm = bpm
         self.total_beats = total_beats
         self.key = key
@@ -267,6 +276,7 @@ class SimDevice:
                 (f"/Engine/Deck{n}/Track/SongLoaded", 1 if d.song_loaded else 0),
                 (f"/Engine/Deck{n}/Track/SongName", d.title),
                 (f"/Engine/Deck{n}/Track/ArtistName", d.artist),
+                (f"/Engine/Deck{n}/Track/Comment", d.comment),
                 (f"/Engine/Deck{n}/Track/TrackName", f"/media/{self.ft_source}/Engine Library/Music/Sim/{d.title}.wav"),
                 (f"/Engine/Deck{n}/Track/TrackNetworkPath", d.network_path(self.ft_source)),
                 (f"/Engine/Deck{n}/Track/TrackUri", ""),
@@ -486,7 +496,8 @@ class SimDevice:
         pl = PLAYLISTS[deck_no]
         d.track_index = (d.track_index + 1) % len(pl)
         title, artist, bpm, total, key = pl[d.track_index]
-        d.title, d.artist, d.bpm, d.total_beats, d.key = title, artist, bpm, total, key
+        d.title, d.artist, d.comment = title, artist, COMMENTS.get(title, "")
+        d.bpm, d.total_beats, d.key = bpm, total, key
         d.beat_pos = 0.0
         print(
             f'[sim] deck {deck_no} loaded "{title}" - {artist} ({bpm} BPM)',

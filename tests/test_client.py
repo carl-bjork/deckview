@@ -95,6 +95,19 @@ def test_statemap_plain_values_still_work():
     assert deck.bpm == 124.0
 
 
+def test_statemap_comment():
+    client = DeckViewClient()
+    client._statemap_data([
+        _state("/Engine/Deck1/Track/Comment", {"string": "Gitarr", "type": 8}),
+    ])
+    assert client.decks[1].comment == "Gitarr"
+    # empty comment clears the field
+    client._statemap_data([
+        _state("/Engine/Deck1/Track/Comment", {"string": "", "type": 8}),
+    ])
+    assert client.decks[1].comment is None
+
+
 def test_waveform_reattaches_on_reload_without_identity_change():
     # Real hardware StateMap only pushes a parameter when its value changes:
     # ejecting and reloading the SAME track sends SongLoaded 0 -> 1 but no

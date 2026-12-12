@@ -32,6 +32,7 @@ STATEMAP_PATHS = [
     "/Engine/Deck{n}/Track/SongLoaded",
     "/Engine/Deck{n}/Track/SongName",
     "/Engine/Deck{n}/Track/ArtistName",
+    "/Engine/Deck{n}/Track/Comment",
     "/Engine/Deck{n}/Track/TrackLength",
     "/Engine/Deck{n}/Track/TrackUri",
     "/Engine/Deck{n}/Track/TrackNetworkPath",
@@ -230,6 +231,8 @@ class DeckViewClient:
                 deck.loaded = deck.loaded or bool(deck.title)
             elif name.endswith("/ArtistName"):
                 deck.artist = _as_text(value)
+            elif name.endswith("/Track/Comment"):
+                deck.comment = _as_text(value) or None
             elif name.endswith("/Track/TrackUri"):
                 deck.track_uri = _as_text(value) or None
                 self._attach_waveform(deck)

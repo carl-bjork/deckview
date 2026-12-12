@@ -99,6 +99,8 @@ def test_api_state_contract(sim_and_server):
     assert d1["state"] == "playing"
     assert d1["loaded"] is True
     assert d1["title"]
+    # sim's initial deck-1 track ("Midnight Runner") carries comment "Gitarr"
+    assert d1["comment"] == "Gitarr"
     assert d1["bpm"] == pytest.approx(128.0, abs=0.5)
     assert d1["effective_bpm"] == pytest.approx(d1["bpm"], abs=1.0)
     assert d1["elapsed_s"] is not None and d1["elapsed_s"] >= 0

@@ -31,6 +31,7 @@ class DeckState:
     deck: int
     title: str | None = None
     artist: str | None = None
+    comment: str | None = None  # free-text track comment (e.g. "Gitarr")
     loaded: bool = False
     playing: bool = False
     sync: bool = False
@@ -97,6 +98,7 @@ def deck_to_dict(deck: DeckState) -> dict:
         "sync": deck.sync,
         "title": deck.title,
         "artist": deck.artist,
+        "comment": deck.comment,
         "bpm": _round(deck.bpm, 4),
         "effective_bpm": _round(deck.effective_bpm(), 4),
         "beat": deck.beat,
