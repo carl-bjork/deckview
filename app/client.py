@@ -84,6 +84,9 @@ class DeckViewClient:
         self.device = {"name": None, "ip": None, "online": False}
         self.waveforms = WaveformLibrary()
         self.on_update = on_update
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self._ft_service = None  # FileTransfer ServiceHandle, for waveform reloads
+        self._waveform_lock = asyncio.Lock()
         self.pylq = PyStageLinQ(
             new_device_found_callback=self._device_found,
             name=name,
@@ -92,6 +95,7 @@ class DeckViewClient:
         )
 
     def start(self) -> None:
+        self.loop = asyncio.get_running_loop()
         self.pylq.start()
 
     def stop(self) -> None:
@@ -133,6 +137,7 @@ class DeckViewClient:
             logger.warning("Device offers no BeatInfo service")
 
         if file_transfer is not None:
+            self._ft_service = file_transfer
             ft = self.pylq.subscribe_to_filetransfer(file_transfer)
             if ft is not None:
                 asyncio.create_task(self._load_waveforms(ft))
@@ -142,7 +147,7 @@ class DeckViewClient:
 
         self._broadcast("device_online")
 
-    async def _load_waveforms(self, ft) -> None:
+    async def _load_waveforms(self, ft) -> bool:
         """Download the player's library database once per connection and
         attach waveforms to any already-loaded decks. The FileTransfer
         connection is closed afterwards: on real hardware the player stops
@@ -154,10 +159,27 @@ class DeckViewClient:
                 for n, deck in self.decks.items():
                     self._attach_waveform(deck)
                 self._broadcast("waveforms")
+            return ok
         except Exception as e:
             logger.warning("Waveform library load failed: %s", e)
+            return False
         finally:
             ft.close()
+
+    async def reload_waveforms(self) -> bool:
+        """Re-extract the waveform library: open a fresh FileTransfer
+        connection, re-download m.db and re-attach waveforms to all decks.
+        Runs on the client's event loop (scheduled from the HTTP thread)."""
+        if not self.device.get("online") or self._ft_service is None:
+            raise RuntimeError("device offline or no FileTransfer service")
+        if self._waveform_lock.locked():
+            raise RuntimeError("waveform reload already in progress")
+        async with self._waveform_lock:
+            ft = self.pylq.subscribe_to_filetransfer(self._ft_service)
+            if ft is None:
+                raise RuntimeError("could not subscribe to FileTransfer")
+            logger.info("Re-extracting waveform library on request")
+            return await self._load_waveforms(ft)
 
     def _attach_waveform(self, deck: DeckState) -> None:
         deck.waveform = self.waveforms.lookup(
@@ -169,6 +191,7 @@ class DeckViewClient:
     def _device_lost(self, ip: str) -> None:
         if self.device.get("ip") == ip or self.device.get("online"):
             self.device["online"] = False
+            self._ft_service = None
             logger.info("Device lost: %s", ip)
             self._broadcast("device_offline")
 

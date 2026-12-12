@@ -5,10 +5,12 @@ PORT := "8080"
 SERVER := "10.0.0.55"
 SERVER_DIR := "~/deckview"
 
-# Image version tag: last 6 chars of the sha256 over all Python files that are
-# copied into the container (app/, tools/, PyStageLinQ/). Lazy: resolved fresh
-# each time it is used, so any .py change produces a new tag.
-VERSION := `find app tools PyStageLinQ -type f -name '*.py' -not -path '*/__pycache__/*' | LC_ALL=C sort | xargs -r sha256sum | sha256sum | cut -c1-6`
+# Image version tag: last 6 chars of the sha256 over every file the app
+# depends on — all of app/ (Python AND static HTML/JS), tools/, the vendored
+# PyStageLinQ/ fork, plus Dockerfile and docker-compose.yml — excluding VCS
+# and cache dirs. Lazy: resolved fresh each time it is used, so any change
+# to a shipped file produces a new tag.
+VERSION := `({ find app tools PyStageLinQ -type f -not -path '*/.git/*' -not -path '*/__pycache__/*' -not -path '*/.pytest_cache/*' -print0; printf 'Dockerfile\0docker-compose.yml\0'; } | LC_ALL=C sort -z | xargs -r -0 sha256sum | sha256sum | cut -c1-6)`
 
 # List recipes
 default:
@@ -59,11 +61,11 @@ shots:
 
 # Build and start the dashboard in Docker (host networking, port 8080)
 docker-up:
-    DECKVIEW_VERSION={{VERSION}} docker compose up -d --build
+    DECKVIEW_VERSION={{VERSION}} DECKVIEW_BUILD_DATE=`date -u +%Y-%m-%dT%H:%M:%SZ` docker compose up -d --build
 
 # Docker with the fake PRIME 2 simulator as well (profile "sim")
 docker-dev:
-    DECKVIEW_VERSION={{VERSION}} docker compose --profile sim up -d --build
+    DECKVIEW_VERSION={{VERSION}} DECKVIEW_BUILD_DATE=`date -u +%Y-%m-%dT%H:%M:%SZ` docker compose --profile sim up -d --build
 
 # Stop the Docker deployment
 docker-down:

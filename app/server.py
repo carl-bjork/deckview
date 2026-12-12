@@ -1,17 +1,24 @@
 """Stdlib HTTP + Server-Sent Events server for the deckview dashboard.
 
 Endpoints:
-  /          -> dashboard page (HTML placeholder until the UI lands)
-  /api/state -> current snapshot as JSON
-  /events    -> SSE stream: a snapshot frame on every beat/StateMap change,
-                plus a 1 Hz heartbeat so pauses and disconnects are visible
-                even when no beats arrive. Slow clients drop frames; the next
-                beat follows within ~0.5 s.
+  /            -> technician dashboard page
+  /dj          -> DJ view page (shared countdown timer)
+  /api/state   -> current snapshot as JSON (includes the shared timer)
+  /api/timer   -> POST {"action": "set"|"start"|"pause"|"reset", "seconds"?}
+                  controls the shared countdown; responds with a fresh snapshot
+  /api/waveforms/reload -> POST, re-downloads the waveform library (m.db) from
+                  the player; responds {"ok": bool, "detail": str}
+  /events      -> SSE stream: a snapshot frame on every beat/StateMap change
+                  (plus timer changes), plus a 1 Hz heartbeat so pauses,
+                  disconnects and timer expiry are visible even when no beats
+                  arrive. Slow clients drop frames; the next beat follows
+                  within ~0.5 s.
 
 No third-party dependencies.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -19,6 +26,8 @@ import queue
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .model import CountdownTimer
 
 logger = logging.getLogger("deckview.server")
 
@@ -28,18 +37,20 @@ CLIENT_QUEUE_MAX = 50  # frames buffered per SSE client before dropping
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
 
-def _load_page() -> str:
-    with open(os.path.join(STATIC_DIR, "index.html"), encoding="utf-8") as f:
+def _load_page(name: str) -> str:
+    with open(os.path.join(STATIC_DIR, name), encoding="utf-8") as f:
         return f.read()
 
 
 class DashboardServer:
     def __init__(self, client, host: str = "0.0.0.0", port: int = 8080,
-                 page: str | None = None):
+                 page: str | None = None, dj_page: str | None = None):
         self.client = client
         self.host = host
         self.port = port
-        self.page = page if page is not None else _load_page()
+        self.page = page if page is not None else _load_page("index.html")
+        self.dj_page = dj_page if dj_page is not None else _load_page("dj.html")
+        self.timer = CountdownTimer()
         self._queues: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._httpd: ThreadingHTTPServer | None = None
@@ -48,11 +59,19 @@ class DashboardServer:
 
         client.on_update = self.broadcast
 
+    # ------------------------------------------------------------ snapshot
+
+    def _with_timer(self, snapshot: dict) -> dict:
+        """Attach the shared countdown to a client snapshot, computed against
+        the snapshot's own server_time so clients interpolate drift-free."""
+        snapshot["timer"] = self.timer.to_dict(snapshot["server_time"])
+        return snapshot
+
     # ------------------------------------------------------------ broadcast
 
     def broadcast(self, snapshot: dict) -> None:
         """Called from the asyncio thread on every beat/StateMap change."""
-        data = json.dumps(snapshot)
+        data = json.dumps(self._with_timer(snapshot))
         with self._lock:
             queues = list(self._queues)
         for q in queues:
@@ -81,19 +100,80 @@ class DashboardServer:
 
             def do_GET(self):
                 if self.path == "/api/state":
-                    self._send_json(server.client.snapshot())
+                    self._send_json(server._with_timer(server.client.snapshot()))
                 elif self.path == "/events":
                     self._handle_events()
                 elif self.path == "/":
-                    body = server.page.encode()
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/html; charset=utf-8")
-                    self.send_header("Content-Length", str(len(body)))
-                    self.end_headers()
-                    self.wfile.write(body)
+                    self._send_page(server.page)
+                elif self.path == "/dj":
+                    self._send_page(server.dj_page)
                 else:
                     self.send_response(404)
                     self.end_headers()
+
+            def _send_page(self, html: str):
+                body = html.encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self):
+                if self.path == "/api/waveforms/reload":
+                    self._handle_waveform_reload()
+                    return
+                if self.path != "/api/timer":
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                    payload = json.loads(self.rfile.read(length) or b"{}")
+                    action = payload.get("action")
+                    now = time.time()
+                    if action == "set":
+                        server.timer.set(payload["seconds"], now)
+                    elif action == "start":
+                        server.timer.start(now)
+                    elif action == "pause":
+                        server.timer.pause(now)
+                    elif action == "reset":
+                        server.timer.reset()
+                    else:
+                        raise ValueError(f"unknown action: {action!r}")
+                except (KeyError, TypeError, ValueError, json.JSONDecodeError) as e:
+                    body = json.dumps({"error": str(e)}).encode()
+                    self.send_response(400)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                # push the change to all viewers immediately, then answer
+                server.broadcast(server.client.snapshot(kind="timer"))
+                self._send_json(server._with_timer(server.client.snapshot(kind="timer")))
+
+            def _handle_waveform_reload(self):
+                """Re-extract the waveform database on request. The download runs
+                on the client's asyncio loop (the HTTP handler is a plain
+                thread), so block this thread until it finishes."""
+                client = server.client
+                loop = getattr(client, "loop", None)
+                if loop is None or not client.device.get("online"):
+                    self._send_json({"ok": False, "detail": "device offline"}, status=409)
+                    return
+                fut = asyncio.run_coroutine_threadsafe(client.reload_waveforms(), loop)
+                try:
+                    ok = fut.result(timeout=120)
+                except Exception as e:
+                    self._send_json({"ok": False, "detail": str(e)}, status=502)
+                    return
+                if ok:
+                    self._send_json({"ok": True, "detail": "waveform library reloaded"})
+                else:
+                    self._send_json({"ok": False, "detail": "no usable m.db found on device"},
+                                    status=502)
 
             def _handle_events(self):
                 self.send_response(200)
@@ -106,14 +186,15 @@ class DashboardServer:
                     server._queues.add(q)
                 try:
                     # send an immediate snapshot so clients don't wait for a beat
-                    self._sse_write(json.dumps(server.client.snapshot()))
+                    self._sse_write(json.dumps(
+                        server._with_timer(server.client.snapshot())))
                     while server._running:
                         try:
                             data = q.get(timeout=HEARTBEAT_INTERVAL_S)
                             self._sse_write(data)
                         except queue.Empty:
-                            self._sse_write(json.dumps(
-                                server.client.snapshot(kind="heartbeat")))
+                            self._sse_write(json.dumps(server._with_timer(
+                                server.client.snapshot(kind="heartbeat"))))
                 except (BrokenPipeError, ConnectionResetError, OSError):
                     pass
                 finally:

@@ -5,7 +5,14 @@
 # Then open http://<server>:8080/ from any browser on the LAN.
 services:
   deckview:
-    build: .
+    build:
+      context: .
+      # Bake the tag + build timestamp into the image (Dockerfile ARGs), so
+      # the footer shows the version the justfile computed. Defaults keep
+      # plain `docker compose` usage working.
+      args:
+        DECKVIEW_VERSION: ${DECKVIEW_VERSION:-dev}
+        DECKVIEW_BUILD_DATE: ${DECKVIEW_BUILD_DATE:-unknown}
     # Tag comes from DECKVIEW_VERSION (the justfile sets it to the content-hash
     # VERSION); falls back to "latest" for plain `docker compose` usage.
     image: deckview:${DECKVIEW_VERSION:-latest}
@@ -27,7 +34,11 @@ services:
   #   docker compose --profile sim up -d
   # Shares host networking so its broadcasts reach the deckview container.
   sim:
-    build: .
+    build:
+      context: .
+      args:
+        DECKVIEW_VERSION: ${DECKVIEW_VERSION:-dev}
+        DECKVIEW_BUILD_DATE: ${DECKVIEW_BUILD_DATE:-unknown}
     image: deckview:${DECKVIEW_VERSION:-latest}
     profiles: ["sim"]
     container_name: deckview-sim

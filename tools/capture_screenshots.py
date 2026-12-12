@@ -95,6 +95,17 @@ def main() -> int:
                 path = os.path.join(SHOTS, f"{label}-{vp}.png")
                 shoot(base + "/", path, w, h)
                 print(f"captured {path}")
+        # DJ view (shared countdown) in idle and running states
+        import urllib.request as _rq
+        for label, payload in (("dj-idle", {"action": "set", "seconds": 754}),
+                               ("dj-running", {"action": "start"})):
+            req = _rq.Request(f"{base}/api/timer", data=json.dumps(payload).encode(),
+                              headers={"Content-Type": "application/json"}, method="POST")
+            _rq.urlopen(req, timeout=5).read()
+            for vp, (w, h) in VIEWPORTS.items():
+                path = os.path.join(SHOTS, f"{label}-{vp}.png")
+                shoot(base + "/dj", path, w, h)
+                print(f"captured {path}")
     finally:
         server.terminate()
         sim.terminate()
