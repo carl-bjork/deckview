@@ -107,9 +107,21 @@ class DashboardServer:
                     self._send_page(server.page)
                 elif self.path == "/dj":
                     self._send_page(server.dj_page)
+                elif self.path == "/favicon.svg":
+                    self._send_file("favicon.svg", "image/svg+xml")
                 else:
                     self.send_response(404)
                     self.end_headers()
+
+            def _send_file(self, name: str, content_type: str):
+                with open(os.path.join(STATIC_DIR, name), "rb") as f:
+                    body = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
 
             def _send_page(self, html: str):
                 body = html.encode()
