@@ -74,11 +74,12 @@ PLAYLISTS = {
 }
 
 
-# Star ratings (Engine "Rating" metadata, 0-5); unrated tracks default to 0.
+# Star ratings as the real PRIME 2 reports them on StateMap: 0-100 scale
+# (5 stars = 100); unrated tracks report 0.
 RATINGS = {
-    "Midnight Runner": 5,
-    "Vinyl Days": 5,
-    "Slow Burn": 3,
+    "Midnight Runner": 100,
+    "Vinyl Days": 100,
+    "Slow Burn": 60,
 }
 
 

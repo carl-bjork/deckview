@@ -31,7 +31,7 @@ class DeckState:
     deck: int
     title: str | None = None
     artist: str | None = None
-    rating: int | None = None  # star rating 0-5 from StateMap; 5 = "Gitarr" badge
+    rating: int | None = None  # star rating normalized to 0-5; 5 = "Gitarr" badge
     loaded: bool = False
     playing: bool = False
     sync: bool = False

@@ -232,8 +232,16 @@ class DeckViewClient:
             elif name.endswith("/ArtistName"):
                 deck.artist = _as_text(value)
             elif name.endswith("/Track/Rating"):
-                # star rating 0-5; 5 stars marks the track as "Gitarr"
-                deck.rating = _as_int(value)
+                # PRIME 2 reports the star rating on a 0-100 scale
+                # (5 stars = 100, verified against live hardware); normalize
+                # to 0-5 stars. 5 stars marks the track as "Gitarr".
+                raw = _as_int(value)
+                if raw is None:
+                    deck.rating = None
+                elif raw <= 5:
+                    deck.rating = raw
+                else:
+                    deck.rating = min(5, raw // 20)
             elif name.endswith("/Track/TrackUri"):
                 deck.track_uri = _as_text(value) or None
                 self._attach_waveform(deck)

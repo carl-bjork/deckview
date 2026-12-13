@@ -97,10 +97,15 @@ def test_statemap_plain_values_still_work():
 
 def test_statemap_rating():
     client = DeckViewClient()
+    # PRIME 2 hardware scale: 0-100, 5 stars = 100
     client._statemap_data([
-        _state("/Engine/Deck1/Track/Rating", {"value": 5, "type": 0}),
+        _state("/Engine/Deck1/Track/Rating", {"value": 100, "type": 0}),
     ])
     assert client.decks[1].rating == 5
+    client._statemap_data([
+        _state("/Engine/Deck1/Track/Rating", {"value": 60, "type": 0}),
+    ])
+    assert client.decks[1].rating == 3
     client._statemap_data([
         _state("/Engine/Deck1/Track/Rating", 0),
     ])
