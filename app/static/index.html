@@ -198,18 +198,19 @@
   .card.empty .title { color: var(--muted); font-weight: 600; }
   .badge {
     display: inline-block;
-    margin-top: 0.35em;
-    color: var(--accent);
-    border: 1px solid var(--accent);
-    border-radius: 6px;
-    font-weight: 700;
-    font-size: clamp(0.7rem, 1.9vmin, 1rem);
-    padding: 0.1em 0.6em;
-    letter-spacing: 0.05em;
+    margin-top: 0.45em;
+    color: #0b0d10;
+    background: var(--accent);
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: clamp(0.85rem, 2.4vmin, 1.25rem);
+    padding: 0.18em 0.8em;
+    letter-spacing: 0.06em;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    box-shadow: 0 0 14px rgba(138, 180, 248, 0.55);
   }
   .badge[hidden] { display: none; }
 
@@ -332,6 +333,7 @@
   @media (max-height: 620px) {
     .title { font-size: clamp(1rem, 5vh, 1.6rem); -webkit-line-clamp: 2; }
     .artist { font-size: clamp(0.8rem, 3vh, 1.1rem); }
+    .badge { font-size: clamp(0.7rem, 3.4vh, 1rem); }
     .bpm { font-size: clamp(1.5rem, 7vh, 2.6rem); }
     .times { font-size: clamp(0.85rem, 3.4vh, 1.2rem); }
     header h1 { font-size: 0.95rem; }
@@ -569,7 +571,7 @@ function renderDeck(card, d) {
   const badge = card.querySelector('[data-f="badge"]');
   if (badge) {
     badge.hidden = d.rating !== 5;
-    badge.textContent = d.rating === 5 ? "Gitarr" : "";
+    badge.textContent = d.rating === 5 ? "★ Gitarr" : "";
   }
   set("bpm", d.state === "empty" ? "--" : fmtBpm(d.effective_bpm ?? d.bpm));
 
