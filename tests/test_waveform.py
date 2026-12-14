@@ -35,6 +35,8 @@ def test_decode_overview_waveform_roundtrip():
 def test_decode_rejects_garbage():
     assert decode_overview_waveform(None) == []
     assert decode_overview_waveform(b"\x00") == []
+    # valid length prefix but the payload is not a zlib stream
+    assert decode_overview_waveform(b"\x00\x00\x00\x10" + b"not-zlib") == []
 
 
 def test_downsample_max_pools():

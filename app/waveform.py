@@ -41,7 +41,11 @@ def decode_overview_waveform(blob: bytes) -> list[tuple[int, int, int]]:
     """Decode one overviewWaveFormData blob into (low, mid, high) columns."""
     if blob is None or len(blob) < 4:
         return []
-    raw = zlib.decompress(blob[4:])  # strip qCompress length prefix
+    try:
+        raw = zlib.decompress(blob[4:])  # strip qCompress length prefix
+    except zlib.error as e:
+        logger.warning("waveform: corrupt blob (%s), treating as empty", e)
+        return []
     cols = raw[_OVERVIEW_HEADER_LEN:]
     if len(cols) % 3 != 0:
         cols = cols[: len(cols) - (len(cols) % 3)]
