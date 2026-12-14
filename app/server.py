@@ -33,6 +33,7 @@ logger = logging.getLogger("deckview.server")
 
 HEARTBEAT_INTERVAL_S = 1.0
 CLIENT_QUEUE_MAX = 50  # frames buffered per SSE client before dropping
+MAX_BODY_BYTES = 64 * 1024  # POST body cap; timer payloads are a few dozen bytes
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
@@ -107,6 +108,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_BODY_BYTES:
+                self._send_json({"error": "request body too large"}, status=413)
+                return
             payload = json.loads(self.rfile.read(length) or b"{}")
             action = payload.get("action")
             now = time.time()
