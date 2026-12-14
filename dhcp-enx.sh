@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Temporary DHCP server on the enxc84d4421a12e interface (dnsmasq).
+# Temporary DHCP server on a USB ethernet interface (dnsmasq).
 # Usage: sudo ./dhcp-enx.sh {start|stop|status}
+# Interface defaults to enxc84d4421a12e; override with DECKVIEW_IFACE,
+# e.g. DECKVIEW_IFACE=enx123abc sudo ./dhcp-enx.sh start
 set -euo pipefail
 
-IFACE="enxc84d4421a12e"
+IFACE="${DECKVIEW_IFACE:-enxc84d4421a12e}"
 SERVER_IP="10.0.0.1"
 PREFIX="24"
 DHCP_RANGE="10.0.0.100,10.0.0.200,255.255.255.0,12h"
