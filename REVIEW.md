@@ -209,8 +209,22 @@ commit each (all with `just test` + `just harness` green):
 | `66cc3dd` | Shared CSS/JS extracted to `common.css`/`common.js` (§4.1) |
 | `8290b9d` | `dhcp-enx.sh` interface via `DECKVIEW_IFACE` (§7) |
 
+Second round (remaining sensible items), one commit each:
+
+| Commit | Item |
+|---|---|
+| — | 3.5 corrupt waveform blob now decodes to empty with a warning + test |
+| — | 3.2 waveform-load task is tracked and cancelled on `stop()` |
+| — | §7 `--bind-interface` validated against `socket.if_nameindex()` + `tests/test_main.py` |
+| — | 1.1/3.1 `_statemap_data` uses a dict dispatch keyed on the path after `/Engine/Deck{n}/` |
+| — | 4.3 shared `tools/rig.py` used by `harness.py` and `capture_screenshots.py` |
+| — | 4.2 `_sim_and_server(sim_args)` fixture factory in `test_api.py` |
+| — | 5.5 test-only `downsample()`/`UI_COLUMNS` removed (with their tests) |
+| — | 1.5 fixed `sleep(1.0)` replaced by a `ready` event on `FileTransferSubscription` (lib + lib test + 10 s timeout) |
+
 Not actioned (by design): 6.4/6.5 simulator fidelity; the optional internal
-unit tests (2.2–2.4); the larger refactors not in the priority list (1.1/3.1
-dispatch chain, 1.3 `SimDevice` god object, 1.5 `sleep(1.0)`, 4.2/4.3 test/tool
-fixture dedup, 5.1/5.3/5.4/5.5 micro-optimizations, 3.2 task tracking, 3.5 blob
-guard).
+unit tests (2.2–2.4, 2.5, 2.6) that conflict with the repo's
+external-behavior-only test standard; 3.3 SSE shutdown race (self-cleaning
+daemon handlers); 3.4 `LOCAL_BUILD_DATE` (cosmetic dev fallback); and the
+bigger swings 1.3 `SimDevice` god object, 5.1 idle-redraw skip, 5.3/5.4
+sim/lib polling loops, 4.4 sim state-list rebuild.
