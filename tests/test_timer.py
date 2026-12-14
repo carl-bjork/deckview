@@ -167,7 +167,8 @@ def test_dj_page_served(server):
     assert r.status == 200
     assert 'id="timer-display"' in html
     assert "/api/timer" in html
-    assert "/events" in html
+    # the SSE wiring lives in the shared bootstrap script
+    assert 'src="/common.js"' in html
 
 
 def test_sse_frames_carry_timer(server):

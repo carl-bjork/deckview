@@ -5,61 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>deckview — PRIME 2 deck overview</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/common.css">
 <style>
-  :root {
-    --bg: #0b0d10;
-    --card: #14171c;
-    --card-edge: #232830;
-    --text: #e8eaed;
-    --muted: #9aa0a6;
-    --accent: #8ab4f8;
-    --playing: #34d399;
-    --paused: #fbbf24;
-    --empty: #6b7280;
-    --offline: #ef4444;
-    --led: #34d399;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; }
-  body {
-    background: var(--bg);
-    color: var(--text);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    height: 100vh;
-    height: 100dvh;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-  }
-
-  /* ---------- header / connection ---------- */
-  header {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.6rem 1rem;
-    border-bottom: 1px solid var(--card-edge);
-    background: var(--card);
-  }
-  header h1 {
-    font-size: clamp(1rem, 2.2vh, 1.35rem);
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-  }
-  .view-link {
-    color: var(--muted);
-    text-decoration: none;
-    font-size: clamp(0.75rem, 1.8vh, 0.95rem);
-    font-weight: 600;
-    padding: 0.25rem 0.7rem;
-    border: 1px solid var(--card-edge);
-    border-radius: 999px;
-    white-space: nowrap;
-    transition: color 300ms ease, border-color 300ms ease;
-  }
-  .view-link:hover { color: var(--accent); border-color: var(--accent); }
+  /* ---------- technician view only (theme/header/footer live in common.css) ---------- */
   #timer-chip {
     display: inline-flex;
     align-items: center;
@@ -104,20 +52,6 @@
     background: var(--offline);
     box-shadow: 0 0 12px rgba(239, 68, 68, 0.55);
   }
-  #device-name { color: var(--muted); font-size: clamp(0.75rem, 1.7vh, 0.95rem); font-variant-numeric: tabular-nums; }
-
-  #offline-banner {
-    display: none;
-    flex: 0 0 auto;
-    background: var(--offline);
-    color: #fff;
-    text-align: center;
-    font-weight: 700;
-    padding: 0.45rem 1rem;
-    font-size: clamp(0.85rem, 2vh, 1.05rem);
-  }
-  body.offline #offline-banner { display: block; }
-
   /* ---------- deck grid ---------- */
   main {
     flex: 1 1 auto;
@@ -298,22 +232,7 @@
     box-shadow: 0 0 14px rgba(138, 180, 248, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   }
 
-  /* ---------- footer ---------- */
-  footer {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    padding: 0.4rem 1rem;
-    border-top: 1px solid var(--card-edge);
-    background: var(--card);
-    color: var(--muted);
-    font-size: clamp(0.7rem, 1.7vh, 0.9rem);
-    font-variant-numeric: tabular-nums;
-  }
-  #stream-status.live { color: var(--playing); }
-  #stream-status.stale { color: var(--paused); }
-  #last-update { margin-left: auto; }
+  /* ---------- footer (page-specific buttons; footer chrome in common.css) ---------- */
   #reload-waveforms {
     font: inherit;
     color: var(--muted);
@@ -336,7 +255,6 @@
     .badge { font-size: clamp(0.7rem, 3.4vh, 1rem); }
     .bpm { font-size: clamp(1.5rem, 7vh, 2.6rem); }
     .times { font-size: clamp(0.85rem, 3.4vh, 1.2rem); }
-    header h1 { font-size: 0.95rem; }
   }
 </style>
 </head>
@@ -426,13 +344,6 @@ function fmtTime(s) {
 function fmtBpm(b) {
   if (b === null || b === undefined || !isFinite(b)) return "--";
   return b.toFixed(1);
-}
-
-function fmtTimer(s) {
-  if (s === null || s === undefined || !isFinite(s)) return "--:--:--";
-  s = Math.max(0, Math.round(s));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
 }
 
 /* Shared countdown timer shown as a header chip. Server-authoritative:
@@ -661,37 +572,9 @@ function render(snap) {
   lastTimerServerTime = snap.server_time;
   lastTimerFrameAt = performance.now();
   renderTimerChip();
-  const online = snap.device && snap.device.online;
-  document.body.classList.toggle("offline", !online);
-  const pill = document.getElementById("conn-pill");
-  pill.classList.toggle("online", online);
-  pill.classList.toggle("offline", !online);
-  document.getElementById("conn-text").textContent = online ? "CONNECTED" : "OFFLINE";
-  document.getElementById("device-name").textContent = online
-    ? ((snap.device.name || "PRIME 2") + " @ " + (snap.device.ip || "")) : "—";
+  renderChrome(snap); // header pill, offline banner, stream status, footer
 
   for (const d of snap.decks) renderDeck(cardEl(d.deck), d);
-
-  const status = document.getElementById("stream-status");
-  if (snap.kind === "heartbeat") {
-    status.textContent = online ? "live (heartbeat)" : "reconnecting…";
-    status.className = online ? "live" : "stale";
-  } else {
-    status.textContent = "live";
-    status.className = "live";
-  }
-  const t = new Date(snap.server_time * 1000);
-  document.getElementById("last-update").textContent =
-    "last update " + t.toLocaleTimeString("en-GB", { hour12: false });
-  // footer: "v<hash> · built YYYY-MM-DD HH:MM UTC" ("vdev" + start time locally)
-  const ver = snap.version ? "v" + snap.version : "";
-  let built = "";
-  if (snap.build_date && snap.build_date !== "unknown") {
-    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(snap.build_date);
-    if (m) built = "built " + m[1] + " " + m[2] + " UTC";
-  }
-  document.getElementById("version").textContent =
-    [ver, built].filter(Boolean).join(" \u00B7 ");
 
   // beat LED pulse on beat frames for playing decks
   if (snap.kind === "beat") {
@@ -704,20 +587,6 @@ function render(snap) {
       }
     }
   }
-}
-
-function connect() {
-  const es = new EventSource("/events");
-  es.onmessage = (ev) => {
-    try { render(JSON.parse(ev.data)); } catch (e) { /* ignore bad frame */ }
-  };
-  es.onerror = () => {
-    const status = document.getElementById("stream-status");
-    status.textContent = "reconnecting…";
-    status.className = "stale";
-    es.close();
-    setTimeout(connect, 1500);
-  };
 }
 
 // Re-extract the waveform database from the player on demand
@@ -737,12 +606,7 @@ wfBtn.addEventListener("click", async () => {
     setTimeout(() => { wfStatus.textContent = ""; }, 8000);
   }
 });
-
-// initial paint from /api/state, then live stream
-fetch("/api/state").then(r => r.json()).then(render).catch(() => {}).finally(() => {
-  connect();
-  requestAnimationFrame(tick);
-});
 </script>
+<script src="/common.js"></script>
 </body>
 </html>

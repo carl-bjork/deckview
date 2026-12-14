@@ -179,7 +179,8 @@ def test_index_page_served(sim_and_server):
     assert r.status == 200
     assert "deckview" in html
     assert 'id="card-1"' in html and 'id="card-2"' in html
-    assert "/events" in html
+    # the SSE wiring lives in the shared bootstrap script
+    assert 'src="/common.js"' in html
 
 
 @pytest.fixture(scope="module")

@@ -75,6 +75,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send_page(server.dj_page)
         elif self.path == "/favicon.svg":
             self._send_file("favicon.svg", "image/svg+xml")
+        elif self.path in ("/common.css", "/common.js"):
+            ctype = "text/css" if self.path.endswith(".css") else "text/javascript"
+            self._send_file(self.path.lstrip("/"), f"{ctype}; charset=utf-8")
         else:
             self.send_response(404)
             self.end_headers()
