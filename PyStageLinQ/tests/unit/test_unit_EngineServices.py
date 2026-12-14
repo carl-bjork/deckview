@@ -510,3 +510,15 @@ def test_beatinfo_decode_short_frame_raises(beatinfo_handle):
     sub = PyStageLinQ.EngineServices.beatinfoSubscription(beatinfo_handle, None)
     with pytest.raises(ValueError):
         sub.decode_frame(b"\x00" * 10)
+
+
+def test_prime_go_deck3_bpm_and_deck_count_are_separate_keys():
+    # Regression: a missing comma used to concatenate the two names into one
+    # bogus key ("EngineDeck3CurrentBPMEngineDeckCount"), silently dropping
+    # both real entries.
+    import PyStageLinQ.EngineServices
+
+    pg = PyStageLinQ.EngineServices.prime_go
+    assert pg["EngineDeck3CurrentBPM"] == "/Engine/Deck3/CurrentBPM"
+    assert pg["EngineDeckCount"] == "/Engine/DeckCount"
+    assert "EngineDeck3CurrentBPMEngineDeckCount" not in pg
