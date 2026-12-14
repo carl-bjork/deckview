@@ -112,6 +112,28 @@ def test_statemap_rating():
     assert client.decks[1].rating == 0
 
 
+def test_statemap_rating_boundaries():
+    # Pin the boundary behavior of the 0-100 -> 0-5 normalization:
+    # raw <= 5 passes through untouched, above 5 it is raw // 20 capped at 5.
+    client = DeckViewClient()
+    cases = [
+        (1, 1),    # passthrough range
+        (5, 5),    # top of the passthrough range
+        (19, 0),   # just below the first //20 bucket
+        (20, 1),   # first bucket boundary
+        (21, 1),
+        (99, 4),   # just below 5 stars
+        (100, 5),
+        (120, 5),  # above 100 clamps to 5 stars
+        (-5, -5),  # negatives pass through (hardware never sends these)
+    ]
+    for raw, expected in cases:
+        client._statemap_data([
+            _state("/Engine/Deck1/Track/Rating", {"value": raw, "type": 0}),
+        ])
+        assert client.decks[1].rating == expected, f"raw={raw}"
+
+
 def test_waveform_reattaches_on_reload_without_identity_change():
     # Real hardware StateMap only pushes a parameter when its value changes:
     # ejecting and reloading the SAME track sends SongLoaded 0 -> 1 but no
