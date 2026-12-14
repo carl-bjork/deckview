@@ -78,6 +78,104 @@ def _as_text(value) -> str | None:
     return None if inner is None else str(inner)
 
 
+# StateMap dispatch: key is the path remainder after "/Engine/Deck{n}/".
+def _h_play(client, deck, value):
+    deck.playing = bool(_as_int(value))
+
+
+def _h_speed_state(client, deck, value):
+    # pitch offset in percent (e.g. 5.41 = +5.41%); CurrentBPM is
+    # the raw track BPM, so effective tempo = bpm * (1 + pct/100)
+    deck.pitch_pct = _as_float(value)
+
+
+def _h_sync(client, deck, value):
+    deck.sync = bool(_as_int(value))
+
+
+def _h_song_loaded(client, deck, value):
+    deck.loaded = bool(_as_int(value))
+    if not deck.loaded:
+        deck.waveform = None
+    else:
+        # Re-attach on every load: StateMap only pushes the track
+        # identity paths when they *change*, so reloading the same
+        # track sends SongLoaded but no identity update.
+        client._attach_waveform(deck)
+
+
+def _h_song_name(client, deck, value):
+    # display title; TrackName on real hardware is a file path
+    deck.title = _as_text(value)
+    deck.loaded = deck.loaded or bool(deck.title)
+
+
+def _h_artist(client, deck, value):
+    deck.artist = _as_text(value)
+
+
+def _h_rating(client, deck, value):
+    # PRIME 2 reports the star rating on a 0-100 scale
+    # (5 stars = 100, verified against live hardware); normalize
+    # to 0-5 stars. 5 stars marks the track as "Gitarr".
+    raw = _as_int(value)
+    if raw is None:
+        deck.rating = None
+    elif raw <= 5:
+        deck.rating = raw
+    else:
+        deck.rating = min(5, raw // 20)
+
+
+def _h_track_uri(client, deck, value):
+    deck.track_uri = _as_text(value) or None
+    client._attach_waveform(deck)
+
+
+def _h_network_path(client, deck, value):
+    deck.network_path = _as_text(value) or None
+    client._attach_waveform(deck)
+
+
+def _h_track_name(client, deck, value):
+    deck.track_name = _as_text(value) or None
+    client._attach_waveform(deck)
+
+
+def _h_track_length(client, deck, value):
+    deck.track_length_s = _as_float(value)
+
+
+def _h_bpm(client, deck, value):
+    bpm = _as_float(value)
+    if bpm:
+        deck.bpm = bpm
+
+
+def _h_ignore(client, deck, value):
+    # /Track/CurrentBPM is the raw track BPM; deck-level CurrentBPM is
+    # already pitch-adjusted and pitch is applied separately via
+    # SpeedState, so don't double-count it.
+    pass
+
+
+_STATEMAP_HANDLERS = {
+    "Play": _h_play,
+    "SpeedState": _h_speed_state,
+    "SyncMode": _h_sync,
+    "Track/SongLoaded": _h_song_loaded,
+    "Track/SongName": _h_song_name,
+    "Track/ArtistName": _h_artist,
+    "Track/Rating": _h_rating,
+    "Track/TrackUri": _h_track_uri,
+    "Track/TrackNetworkPath": _h_network_path,
+    "Track/TrackName": _h_track_name,
+    "Track/TrackLength": _h_track_length,
+    "CurrentBPM": _h_bpm,
+    "Track/CurrentBPM": _h_ignore,
+}
+
+
 class DeckViewClient:
     def __init__(self, name: str = "deckview", on_update=None, bind_device: str | None = None):
         self.decks = {n: DeckState(deck=n) for n in DECKS}
@@ -210,58 +308,11 @@ class DeckViewClient:
             name = state.ParameterName
             value = state.ParameterValue
             changed = True
-            if name.endswith("/Play"):
-                deck.playing = bool(_as_int(value))
-            elif name.endswith("/SpeedState"):
-                # pitch offset in percent (e.g. 5.41 = +5.41%); CurrentBPM is
-                # the raw track BPM, so effective tempo = bpm * (1 + pct/100)
-                deck.pitch_pct = _as_float(value)
-            elif name.endswith("/SyncMode"):
-                deck.sync = bool(_as_int(value))
-            elif name.endswith("/SongLoaded"):
-                deck.loaded = bool(_as_int(value))
-                if not deck.loaded:
-                    deck.waveform = None
-                else:
-                    # Re-attach on every load: StateMap only pushes the track
-                    # identity paths when they *change*, so reloading the same
-                    # track sends SongLoaded but no identity update.
-                    self._attach_waveform(deck)
-            elif name.endswith("/SongName"):
-                # display title; TrackName on real hardware is a file path
-                deck.title = _as_text(value)
-                deck.loaded = deck.loaded or bool(deck.title)
-            elif name.endswith("/ArtistName"):
-                deck.artist = _as_text(value)
-            elif name.endswith("/Track/Rating"):
-                # PRIME 2 reports the star rating on a 0-100 scale
-                # (5 stars = 100, verified against live hardware); normalize
-                # to 0-5 stars. 5 stars marks the track as "Gitarr".
-                raw = _as_int(value)
-                if raw is None:
-                    deck.rating = None
-                elif raw <= 5:
-                    deck.rating = raw
-                else:
-                    deck.rating = min(5, raw // 20)
-            elif name.endswith("/Track/TrackUri"):
-                deck.track_uri = _as_text(value) or None
-                self._attach_waveform(deck)
-            elif name.endswith("/Track/TrackNetworkPath"):
-                deck.network_path = _as_text(value) or None
-                self._attach_waveform(deck)
-            elif name.endswith("/Track/TrackName"):
-                deck.track_name = _as_text(value) or None
-                self._attach_waveform(deck)
-            elif name.endswith("/TrackLength"):
-                deck.track_length_s = _as_float(value)
-            elif name.endswith("/CurrentBPM") and not name.endswith("/Track/CurrentBPM"):
-                # deck-level CurrentBPM is already pitch-adjusted; the
-                # /Track/CurrentBPM variant is the raw track BPM (pitch is
-                # applied separately via Speed), so don't double-count it.
-                bpm = _as_float(value)
-                if bpm:
-                    deck.bpm = bpm
+            prefix = f"/Engine/Deck{deck_no}/"
+            rest = name[len(prefix):] if name.startswith(prefix) else name
+            handler = _STATEMAP_HANDLERS.get(rest)
+            if handler is not None:
+                handler(self, deck, value)
         if changed:
             self._broadcast("statemap")
 
