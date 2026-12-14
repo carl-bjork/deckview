@@ -47,11 +47,6 @@ from sim_library import build_library_db
 DISCOVERY_PORT = 51337
 
 
-def net_string(s: str) -> bytes:
-    m = StageLinQMessage()
-    return m.write_network_string(s)
-
-
 # Fictional but plausible-looking library:
 # (title, artist, bpm, total_beats, key_index 0-23 -> Camelot 1A..12B)
 PLAYLISTS = {

@@ -14,7 +14,6 @@ import logging
 import time
 
 from PyStageLinQ.PyStageLinQ import PyStageLinQ
-from PyStageLinQ import EngineServices
 from PyStageLinQ.DataClasses import StageLinQStateMapData
 
 from .model import DECKS, DeckState, build_snapshot

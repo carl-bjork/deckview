@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 DECKS = (1, 2)
@@ -20,11 +20,6 @@ LOCAL_BUILD_DATE = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 # Countdown timer maximum: 23:59:59.
 MAX_TIMER_S = 23 * 3600 + 59 * 60 + 59
-
-# Seconds without any BeatInfo frame after which a deck's beat stream is
-# considered stale (used for the offline heuristics, not for display).
-BEAT_STALE_AFTER = 3.0
-
 
 @dataclass
 class DeckState:

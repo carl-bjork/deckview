@@ -70,8 +70,6 @@ class StageLinQService:
 
         self._last_reference_reply = 0.0
 
-        self.debug = []
-
     def get_services(self) -> list[EngineServices]:
         if self.services_available:
             return_list = []
