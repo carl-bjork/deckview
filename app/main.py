@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import socket
 
 from .client import DeckViewClient
 from .server import DashboardServer
@@ -35,6 +36,14 @@ def main() -> None:
     )
     parser.add_argument("--log-level", default="INFO")
     args = parser.parse_args()
+
+    if args.bind_interface is not None:
+        known = {name for _, name in socket.if_nameindex()}
+        if args.bind_interface not in known:
+            parser.error(
+                f"--bind-interface {args.bind_interface!r} is not a known network "
+                f"interface (available: {', '.join(sorted(known))})"
+            )
 
     logging.basicConfig(
         level=args.log_level,
