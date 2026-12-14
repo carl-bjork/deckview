@@ -87,6 +87,7 @@ class DeckViewClient:
         self.loop: asyncio.AbstractEventLoop | None = None
         self._ft_service = None  # FileTransfer ServiceHandle, for waveform reloads
         self._waveform_lock = asyncio.Lock()
+        self._wf_task: asyncio.Task | None = None  # in-flight library download
         self.pylq = PyStageLinQ(
             new_device_found_callback=self._device_found,
             name=name,
@@ -99,6 +100,8 @@ class DeckViewClient:
         self.pylq.start()
 
     def stop(self) -> None:
+        if self._wf_task is not None and not self._wf_task.done():
+            self._wf_task.cancel()
         self.pylq.stop()
 
     def snapshot(self, kind: str = "snapshot") -> dict:
@@ -140,7 +143,7 @@ class DeckViewClient:
             self._ft_service = file_transfer
             ft = self.pylq.subscribe_to_filetransfer(file_transfer)
             if ft is not None:
-                asyncio.create_task(self._load_waveforms(ft))
+                self._wf_task = asyncio.create_task(self._load_waveforms(ft))
                 logger.info("Subscribed to FileTransfer (waveform library)")
         else:
             logger.warning("Device offers no FileTransfer service (no waveforms)")
