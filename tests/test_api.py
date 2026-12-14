@@ -4,6 +4,7 @@ the dashboard, then assert the server's externally visible output on
 
 Run: .venv/bin/python -m pytest tests/test_api.py
 """
+import contextlib
 import json
 import socket
 import subprocess
@@ -47,13 +48,14 @@ def _wait_state(base, predicate, timeout=15.0):
     return snap
 
 
-@pytest.fixture(scope="module")
-def sim_and_server():
+@contextlib.contextmanager
+def _sim_and_server(sim_args):
+    """Start the simulator (with sim_args) + dashboard, wait until the
+    dashboard has discovered the simulated device, yield the base URL."""
     port = _free_port()
     sim = subprocess.Popen(
-        [PY, f"{REPO}/tools/stagelinq_sim.py", "--loop",
-         "--disappear-at", "9999", "--track-change-every", "0",
-         "--announce-to", "127.0.0.1"],
+        [PY, f"{REPO}/tools/stagelinq_sim.py", "--announce-to", "127.0.0.1",
+         *sim_args],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     server = subprocess.Popen(
@@ -79,6 +81,13 @@ def sim_and_server():
         sim.terminate()
         server.wait(timeout=5)
         sim.wait(timeout=5)
+
+
+@pytest.fixture(scope="module")
+def sim_and_server():
+    with _sim_and_server(["--loop", "--disappear-at", "9999",
+                          "--track-change-every", "0"]) as base:
+        yield base
 
 
 def test_api_state_contract(sim_and_server):
@@ -188,40 +197,15 @@ def muted_sim_and_server():
     """Sim that goes silent (no discovery broadcasts, TCP kept open) after
     ~4 s: the cable-pull scenario. The dashboard must mark the device
     offline even though no TCP error ever arrives."""
-    port = _free_port()
-    sim = subprocess.Popen(
-        [PY, f"{REPO}/tools/stagelinq_sim.py", "--loop",
-         "--name", "prime2-mute",
-         "--mute-at", "4", "--disappear-at", "9999", "--track-change-every", "0",
-         "--announce-to", "127.0.0.1",
-         # distinct TCP ports: the module-scoped sim of the other fixture may
-         # still be alive (same-scope fixtures overlap), and 51338 would clash
-         "--service-port", "51438", "--statemap-port", "51439",
-         "--beatinfo-port", "51440", "--filetransfer-port", "51441"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
-    server = subprocess.Popen(
-        [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(port),
-         "--bind-interface", "lo"],
-        cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
-    try:
-        base = f"http://127.0.0.1:{port}"
-        deadline = time.monotonic() + 20
-        snap = None
-        while time.monotonic() < deadline:
-            snap = _wait_http(f"{base}/api/state", timeout=5)
-            if snap["device"]["online"]:
-                break
-            time.sleep(0.5)
-        assert snap is not None and snap["device"]["online"], \
-            "dashboard never came online against the simulator"
+    # distinct TCP ports: the module-scoped sim of the other fixture may
+    # still be alive (same-scope fixtures overlap), and 51338 would clash
+    with _sim_and_server([
+        "--loop", "--name", "prime2-mute",
+        "--mute-at", "4", "--disappear-at", "9999", "--track-change-every", "0",
+        "--service-port", "51438", "--statemap-port", "51439",
+        "--beatinfo-port", "51440", "--filetransfer-port", "51441",
+    ]) as base:
         yield base
-    finally:
-        server.terminate()
-        sim.terminate()
-        server.wait(timeout=5)
-        sim.wait(timeout=5)
 
 
 def test_device_marked_offline_when_announcements_stop(muted_sim_and_server):
@@ -243,40 +227,15 @@ def test_device_marked_offline_when_announcements_stop(muted_sim_and_server):
 def mute_cycle_sim_and_server():
     """Sim that stops announcing at ~4 s (cable pull, TCP stays open) and
     resumes at ~14 s (cable replugged)."""
-    port = _free_port()
-    sim = subprocess.Popen(
-        [PY, f"{REPO}/tools/stagelinq_sim.py", "--loop",
-         "--name", "prime2-cycle",
-         "--mute-at", "4", "--unmute-at", "14",
-         "--disappear-at", "9999", "--track-change-every", "0",
-         "--announce-to", "127.0.0.1",
-         # distinct TCP ports: same-scope fixtures overlap, 51338 would clash
-         "--service-port", "51538", "--statemap-port", "51539",
-         "--beatinfo-port", "51540", "--filetransfer-port", "51541"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
-    server = subprocess.Popen(
-        [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(port),
-         "--bind-interface", "lo"],
-        cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
-    try:
-        base = f"http://127.0.0.1:{port}"
-        deadline = time.monotonic() + 20
-        snap = None
-        while time.monotonic() < deadline:
-            snap = _wait_http(f"{base}/api/state", timeout=5)
-            if snap["device"]["online"]:
-                break
-            time.sleep(0.5)
-        assert snap is not None and snap["device"]["online"], \
-            "dashboard never came online against the simulator"
+    # distinct TCP ports: same-scope fixtures overlap, 51338 would clash
+    with _sim_and_server([
+        "--loop", "--name", "prime2-cycle",
+        "--mute-at", "4", "--unmute-at", "14",
+        "--disappear-at", "9999", "--track-change-every", "0",
+        "--service-port", "51538", "--statemap-port", "51539",
+        "--beatinfo-port", "51540", "--filetransfer-port", "51541",
+    ]) as base:
         yield base
-    finally:
-        server.terminate()
-        sim.terminate()
-        server.wait(timeout=5)
-        sim.wait(timeout=5)
 
 
 def test_device_recovers_when_announcements_resume(mute_cycle_sim_and_server):
