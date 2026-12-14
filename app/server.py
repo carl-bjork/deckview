@@ -34,6 +34,7 @@ logger = logging.getLogger("deckview.server")
 HEARTBEAT_INTERVAL_S = 1.0
 CLIENT_QUEUE_MAX = 50  # frames buffered per SSE client before dropping
 MAX_BODY_BYTES = 64 * 1024  # POST body cap; timer payloads are a few dozen bytes
+SSE_MAX_AGE_S = 3600  # recycle SSE connections after an hour; clients reconnect
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
@@ -167,11 +168,14 @@ class Handler(BaseHTTPRequestHandler):
         q: queue.Queue = queue.Queue(maxsize=CLIENT_QUEUE_MAX)
         with server._lock:
             server._queues.add(q)
+        connected_at = time.monotonic()
         try:
             # send an immediate snapshot so clients don't wait for a beat
             self._sse_write(json.dumps(
                 server._with_timer(server.client.snapshot())))
             while server._running:
+                if time.monotonic() - connected_at > SSE_MAX_AGE_S:
+                    break  # recycle long-lived streams; the client reconnects
                 try:
                     data = q.get(timeout=HEARTBEAT_INTERVAL_S)
                     self._sse_write(data)
