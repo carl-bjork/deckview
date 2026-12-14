@@ -10,11 +10,14 @@ PNGs land in shots/.
 """
 from __future__ import annotations
 
+import json
 import os
-import socket
 import subprocess
 import sys
 import time
+import urllib.request
+
+from rig import Rig
 
 REPO = __file__.rsplit("/tools/", 1)[0]
 PY = sys.executable
@@ -48,12 +51,6 @@ SIM_ARGS = [
 ]
 
 
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 def shoot(url, path, w, h):
     subprocess.run(
         [CHROMIUM, "--headless=new", "--disable-gpu", "--no-sandbox",
@@ -64,31 +61,14 @@ def shoot(url, path, w, h):
 
 def main() -> int:
     os.makedirs(SHOTS, exist_ok=True)
-    port = free_port()
-    base = f"http://127.0.0.1:{port}"
-    sim = subprocess.Popen(
-        [PY, f"{REPO}/tools/stagelinq_sim.py", "--announce-to", "127.0.0.1", *SIM_ARGS],
-        cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    t0 = time.monotonic()
-    server = subprocess.Popen(
-        [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(port),
-         "--bind-interface", "lo"],
-        cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    rig = Rig(SIM_ARGS)
+    base = rig.base
     try:
         # wait for the dashboard to come online
-        import urllib.request, json
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:
-            try:
-                with urllib.request.urlopen(f"{base}/api/state", timeout=2) as r:
-                    if json.loads(r.read())["device"]["online"]:
-                        break
-            except Exception:
-                pass
-            time.sleep(0.3)
+        rig.wait_online(20)
 
         for label, at in CAPTURES:
-            wait = at - (time.monotonic() - t0)
+            wait = at - rig.t()
             if wait > 0:
                 time.sleep(wait)
             for vp, (w, h) in VIEWPORTS.items():
@@ -96,25 +76,18 @@ def main() -> int:
                 shoot(base + "/", path, w, h)
                 print(f"captured {path}")
         # DJ view (shared countdown) in idle and running states
-        import urllib.request as _rq
         for label, payload in (("dj-idle", {"action": "set", "seconds": 754}),
                                ("dj-running", {"action": "start"})):
-            req = _rq.Request(f"{base}/api/timer", data=json.dumps(payload).encode(),
-                              headers={"Content-Type": "application/json"}, method="POST")
-            _rq.urlopen(req, timeout=5).read()
+            req = urllib.request.Request(
+                f"{base}/api/timer", data=json.dumps(payload).encode(),
+                headers={"Content-Type": "application/json"}, method="POST")
+            urllib.request.urlopen(req, timeout=5).read()
             for vp, (w, h) in VIEWPORTS.items():
                 path = os.path.join(SHOTS, f"{label}-{vp}.png")
                 shoot(base + "/dj", path, w, h)
                 print(f"captured {path}")
     finally:
-        server.terminate()
-        sim.terminate()
-        try:
-            server.wait(timeout=5)
-            sim.wait(timeout=5)
-        except Exception:
-            server.kill()
-            sim.kill()
+        rig.stop()
     print(f"done -> {SHOTS}")
     return 0
 

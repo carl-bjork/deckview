@@ -8,15 +8,13 @@ track switch d2; t=28 pitch neutral; t=34 disappear; t=40 reappear.
 from __future__ import annotations
 
 import json
-import socket
 import subprocess
 import sys
 import threading
 import time
 import urllib.request
 
-REPO = __file__.rsplit("/tools/", 1)[0]
-PY = sys.executable
+from rig import Rig, get_json
 
 SIM_ARGS = [
     "--loop",
@@ -47,72 +45,12 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-def get_json(url, timeout=3):
-    with urllib.request.urlopen(url, timeout=timeout) as r:
-        return json.loads(r.read())
-
-
-class Rig:
-    def __init__(self):
-        self.port = free_port()
-        self.base = f"http://127.0.0.1:{self.port}"
-        self.sim = subprocess.Popen(
-            [PY, f"{REPO}/tools/stagelinq_sim.py", "--announce-to", "127.0.0.1", *SIM_ARGS],
-            cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.t0 = time.monotonic()
-        self.server_log = open("/tmp/harness_server.log", "w")
-        self.server = subprocess.Popen(
-            [PY, "-m", "app", "--host", "127.0.0.1", "--port", str(self.port),
-             "--bind-interface", "lo"],
-            cwd=REPO, stdout=self.server_log, stderr=subprocess.STDOUT)
-
-    def t(self):
-        return time.monotonic() - self.t0
-
-    def wait_for(self, predicate, timeout):
-        deadline = time.monotonic() + timeout
-        snap = None
-        while time.monotonic() < deadline:
-            try:
-                snap = get_json(f"{self.base}/api/state")
-                if predicate(snap):
-                    return snap, True
-            except Exception:
-                pass
-            time.sleep(0.15)
-        return snap, False
-
-    def wait_until(self, sim_time, predicate, margin=6.0):
-        timeout = max(1.0, sim_time - self.t() + margin)
-        return self.wait_for(predicate, timeout)
-
-    def stop(self):
-        self.server.terminate()
-        self.sim.terminate()
-        try:
-            self.server.wait(timeout=5)
-            self.sim.wait(timeout=5)
-        except Exception:
-            self.server.kill()
-            self.sim.kill()
-        try:
-            self.server_log.close()
-        except Exception:
-            pass
-
-
 def deck(snap, n):
     return next(d for d in snap["decks"] if d["deck"] == n)
 
 
 def main() -> int:
-    rig = Rig()
+    rig = Rig(SIM_ARGS, server_log=open("/tmp/harness_server.log", "w"))
     sse_frames = []
     sse_stop = threading.Event()
     timeline = []  # (t, snapshot) recorded for the whole run
@@ -150,7 +88,7 @@ def main() -> int:
         threading.Thread(target=record, daemon=True).start()
 
         print("[1] discovery and initial deck state")
-        snap, ok = rig.wait_for(lambda s: s["device"]["online"], 20)
+        snap, ok = rig.wait_online(20)
         check("device comes online", ok)
         snap, ok = rig.wait_until(
             7.0,
@@ -216,7 +154,7 @@ def main() -> int:
     check("effective_bpm back to raw bpm after pitch off",
           bool(after) and bool(raw_after)
           and all(abs(e - b) < 0.5 for (_, e), (_, b) in zip(after, raw_after)),
-          f"after={after[:2]} raw={raw_after[:2]}")
+          f"after={after[:2]} raw_after={raw_after[:2]}")
 
     titles = {deck(s, n)["title"] for _, s in timeline for n in (1, 2)
               if deck(s, n)["title"]}
