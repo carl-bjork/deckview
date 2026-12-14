@@ -164,6 +164,9 @@ class FileTransferSubscription:
         self.reader = None
         self.writer = None
         self.ft_task = None
+        # set once subscribe() has connected and sent the subscription frame,
+        # so callers can await readiness instead of sleeping a fixed time
+        self.ready = asyncio.Event()
         self._queue: asyncio.Queue = asyncio.Queue()
         self._device_chunk_size: int | None = None
 
@@ -181,6 +184,7 @@ class FileTransferSubscription:
         if self.ft_task is not None:
             self.ft_task.cancel()
             self.ft_task = None
+        self.ready.clear()
         if self.writer is not None:
             try:
                 self.writer.close()
@@ -203,6 +207,7 @@ class FileTransferSubscription:
         )
         await self.writer.drain()
         self.ft_task = asyncio.create_task(self._read_loop())
+        self.ready.set()
 
     async def _send(self, code: int, body: bytes = b"") -> None:
         self.writer.write(encode_frame(0, code, body))

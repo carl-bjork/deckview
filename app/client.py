@@ -254,7 +254,9 @@ class DeckViewClient:
         connection is closed afterwards: on real hardware the player stops
         pushing StateMap updates while a FileTransfer connection is open."""
         try:
-            await asyncio.sleep(1.0)  # let the FileTransfer subscribe connect
+            # wait until the FileTransfer subscription is actually connected
+            # (the subscribe frame has been sent) instead of a fixed delay
+            await asyncio.wait_for(ft.ready.wait(), timeout=10.0)
             ok = await self.waveforms.load(ft)
             if ok:
                 for n, deck in self.decks.items():

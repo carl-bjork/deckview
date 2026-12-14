@@ -236,3 +236,18 @@ async def test_close_cancels_task_and_writer(fake_device):
         assert ft.writer is None
 
     await run_with_device(fake_device, check)
+
+
+@pytest.mark.asyncio
+async def test_subscribe_sets_ready_event(fake_device):
+    await fake_device.start()
+    handle = ServiceHandle("fakedevice", "127.0.0.1", "FileTransfer", fake_device.port)
+    ft = FileTransferSubscription(handle)
+    assert not ft.ready.is_set()
+    token = StageLinQToken()
+    token.generate_token()
+    await ft.subscribe(token)
+    assert ft.ready.is_set()
+    ft.close()
+    assert not ft.ready.is_set()
+    await fake_device.stop()
