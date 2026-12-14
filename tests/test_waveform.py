@@ -1,4 +1,4 @@
-"""Unit tests for app/waveform.py: blob decode, downsampling, path matching,
+"""Unit tests for app/waveform.py: blob decode, path matching,
 and library indexing/lookup. Pure data layer, no networking.
 
 Run: .venv/bin/python -m pytest tests/test_waveform.py
@@ -13,7 +13,6 @@ sys.path.insert(0, os.path.join(REPO, "tools"))
 from app.waveform import (
     WaveformLibrary,
     decode_overview_waveform,
-    downsample,
     library_path_from_network_path,
 )
 from sim_library import build_library_db, overview_blob
@@ -37,21 +36,6 @@ def test_decode_rejects_garbage():
     assert decode_overview_waveform(b"\x00") == []
     # valid length prefix but the payload is not a zlib stream
     assert decode_overview_waveform(b"\x00\x00\x00\x10" + b"not-zlib") == []
-
-
-def test_downsample_max_pools():
-    cols = [(i % 256, (i * 2) % 256, (i * 3) % 256) for i in range(1025)]
-    out = downsample(cols, 240)
-    assert len(out) == 240
-    # first output column must dominate the first input chunk
-    step = 1025 / 240
-    chunk = cols[int(0 * step) : int(1 * step)]
-    assert out[0] == [max(c[0] for c in chunk), max(c[1] for c in chunk), max(c[2] for c in chunk)]
-
-
-def test_downsample_passthrough_when_small():
-    cols = [(1, 2, 3), (4, 5, 6)]
-    assert downsample(cols, 240) == [[1, 2, 3], [4, 5, 6]]
 
 
 def test_library_path_from_network_path():

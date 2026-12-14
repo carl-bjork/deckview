@@ -28,8 +28,6 @@ logger = logging.getLogger("deckview.waveform")
 # The overview waveform has ~1025 columns for the whole track; we send all of
 # them and let the UI render a sliding time window (the only resolution the
 # player provides — the detailed per-sample data is not exposed).
-UI_COLUMNS = 1025
-
 _OVERVIEW_HEADER_LEN = 24
 _DB_CANDIDATES = ("Engine Library/Database2/m.db", "Engine Library/m.db")
 
@@ -50,20 +48,6 @@ def decode_overview_waveform(blob: bytes) -> list[tuple[int, int, int]]:
     if len(cols) % 3 != 0:
         cols = cols[: len(cols) - (len(cols) % 3)]
     return [(cols[i], cols[i + 1], cols[i + 2]) for i in range(0, len(cols), 3)]
-
-
-def downsample(columns: list[tuple[int, int, int]], target: int = UI_COLUMNS) -> list[list[int]]:
-    """Max-pool columns down to at most `target` entries: [[low, mid, high], ...]."""
-    if not columns:
-        return []
-    if len(columns) <= target:
-        return [[c[0], c[1], c[2]] for c in columns]
-    out = []
-    step = len(columns) / target
-    for i in range(target):
-        chunk = columns[int(i * step) : int((i + 1) * step)] or [columns[-1]]
-        out.append([max(c[0] for c in chunk), max(c[1] for c in chunk), max(c[2] for c in chunk)])
-    return out
 
 
 def library_path_from_network_path(network_path: str | None) -> str | None:

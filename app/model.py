@@ -40,7 +40,7 @@ class DeckState:
     track_uri: str | None = None
     network_path: str | None = None
     track_name: str | None = None
-    waveform: list | None = None  # downsampled [[low, mid, high], ...] or None
+    waveform: list | None = None  # full-resolution [[low, mid, high], ...] or None
 
     def effective_bpm(self) -> float | None:
         """Tempo actually playing: raw BPM adjusted by the pitch offset."""
