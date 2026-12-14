@@ -170,9 +170,11 @@ class Handler(BaseHTTPRequestHandler):
             server._queues.add(q)
         connected_at = time.monotonic()
         try:
-            # send an immediate snapshot so clients don't wait for a beat
-            self._sse_write(json.dumps(
-                server._with_timer(server.client.snapshot())))
+            # send an immediate full snapshot so clients don't wait for a beat
+            initial = server.client.snapshot()
+            for d in initial["decks"]:
+                server._waveform_sent[d["deck"]] = d.get("waveform")
+            self._sse_write(json.dumps(server._with_timer(initial)))
             while server._running:
                 if time.monotonic() - connected_at > SSE_MAX_AGE_S:
                     break  # recycle long-lived streams; the client reconnects
@@ -215,6 +217,9 @@ class DashboardServer:
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._running = False
+        # last waveform object sent per deck; SSE frames omit the waveform
+        # key while it is unchanged (see broadcast())
+        self._waveform_sent: dict[int, object] = {}
 
         client.on_update = self.broadcast
 
@@ -229,8 +234,21 @@ class DashboardServer:
     # ------------------------------------------------------------ broadcast
 
     def broadcast(self, snapshot: dict) -> None:
-        """Called from the asyncio thread on every beat/StateMap change."""
-        data = json.dumps(self._with_timer(snapshot))
+        """Called from the asyncio thread on every beat/StateMap change.
+        The waveform only changes on track load/unload/reload, so frames
+        omit the deck's waveform key while it is unchanged; clients keep
+        the last received waveform. /api/state always returns it in full."""
+        frame = dict(snapshot)
+        decks = []
+        for d in snapshot["decks"]:
+            wave = d.get("waveform")
+            if wave is self._waveform_sent.get(d["deck"]):
+                d = {k: v for k, v in d.items() if k != "waveform"}
+            else:
+                self._waveform_sent[d["deck"]] = wave
+            decks.append(d)
+        frame["decks"] = decks
+        data = json.dumps(self._with_timer(frame))
         with self._lock:
             queues = list(self._queues)
         for q in queues:

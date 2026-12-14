@@ -644,6 +644,17 @@ function tick() {
 }
 
 function render(snap) {
+  // SSE frames omit a deck's waveform key while it is unchanged; keep the
+  // last received waveform in that case (/api/state and the initial SSE
+  // frame always carry it in full).
+  if (lastSnap) {
+    for (const d of snap.decks) {
+      if (!("waveform" in d)) {
+        const prev = lastSnap.decks.find(p => p.deck === d.deck);
+        if (prev) d.waveform = prev.waveform;
+      }
+    }
+  }
   lastSnap = snap;
   lastSnapAt = performance.now();
   lastTimer = snap.timer || null;
