@@ -30,38 +30,6 @@
   #timer-chip.danger,
   #timer-chip.expired { color: #fff; background: var(--offline); border-color: var(--offline); box-shadow: 0 0 12px rgba(239, 68, 68, 0.55); }
   #timer-chip.paused  { color: var(--empty);   background: rgba(107, 114, 128, 0.15); border-color: var(--card-edge); }
-  /* ---------- mixer fader strip (header) ---------- */
-  #faders {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.9rem;
-    font-size: clamp(0.7rem, 1.7vh, 0.9rem);
-    font-weight: 700;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-  #faders[hidden] { display: none; }
-  .fader { display: inline-flex; align-items: center; gap: 0.35rem; }
-  .fader-track {
-    width: 3.2rem;
-    height: 0.45rem;
-    background: #1b1f26;
-    border: 1px solid var(--card-edge);
-    border-radius: 999px;
-    overflow: hidden;
-  }
-  .fader-fill {
-    display: block;
-    height: 100%;
-    width: 0%;
-    background: var(--accent);
-    border-radius: 999px;
-  }
-  .fader-val {
-    font-variant-numeric: tabular-nums;
-    min-width: 2.6em;
-    text-align: right;
-  }
   #conn-pill {
     margin-left: auto;
     display: inline-flex;
@@ -107,6 +75,9 @@
     border-left: 6px solid var(--empty);
     border-radius: 12px;
     padding: clamp(0.7rem, 2vmin, 1.4rem);
+    /* extra room on the right for the channel fader rail */
+    padding-right: clamp(2.4rem, 4.5vmin, 3.2rem);
+    position: relative;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -116,6 +87,61 @@
   .card.playing { border-left-color: var(--playing); }
   .card.paused  { border-left-color: var(--paused); }
   .card.empty   { border-left-color: var(--empty); }
+
+  /* ---------- channel fader rail (right edge of the card) ---------- */
+  .fader-rail {
+    position: absolute;
+    top: clamp(0.7rem, 2vmin, 1.4rem);
+    bottom: clamp(0.7rem, 2vmin, 1.4rem);
+    right: clamp(0.55rem, 1.2vmin, 0.9rem);
+    width: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .fader-rail[hidden] { display: none; }
+  .fader-label {
+    font-size: clamp(0.55rem, 1.4vh, 0.7rem);
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .fader-track-v {
+    position: relative;
+    flex: 1 1 auto;
+    width: 0.5rem;
+    min-height: 2rem;
+    background: #1b1f26;
+    border: 1px solid var(--card-edge);
+    border-radius: 999px;
+    overflow: visible;
+  }
+  .fader-fill-v {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 0%;
+    background: var(--accent);
+    border-radius: 999px;
+    transition: height 300ms ease;
+  }
+  .fader-handle-v {
+    position: absolute;
+    left: -0.4rem; right: -0.4rem;
+    bottom: 0%;
+    height: 0.32rem;
+    background: #e8eaed;
+    border-radius: 3px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+    transform: translateY(50%);
+    transition: bottom 300ms ease;
+  }
+  .fader-val-v {
+    font-size: clamp(0.55rem, 1.4vh, 0.7rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
 
   .card-head {
     display: flex;
@@ -300,11 +326,6 @@
     <a class="view-link" href="/dj">DJ view &#8594;</a>
     <span id="device-name">—</span>
     <span id="timer-chip" hidden><span id="timer-chip-text">--:--:--</span></span>
-    <span id="faders" hidden>
-      <span class="fader"><span>CH1</span><span class="fader-track"><span class="fader-fill" data-f="ch1"></span></span><span class="fader-val" data-v="ch1">–</span></span>
-      <span class="fader"><span>CH2</span><span class="fader-track"><span class="fader-fill" data-f="ch2"></span></span><span class="fader-val" data-v="ch2">–</span></span>
-      <span class="fader"><span>XF</span><span class="fader-track"><span class="fader-fill" data-f="crossfader"></span></span><span class="fader-val" data-v="crossfader">–</span></span>
-    </span>
     <span id="conn-pill" class="offline"><span class="dot"></span><span id="conn-text">OFFLINE</span></span>
   </header>
   <div id="offline-banner">PRIME 2 OFFLINE — waiting for the device to reappear…</div>
@@ -332,6 +353,11 @@
         </div>
         <div class="progress"><div data-f="progress"></div></div>
       </div>
+      <div class="fader-rail" data-fader="ch1" hidden>
+        <span class="fader-label">CH1</span>
+        <span class="fader-track-v"><span class="fader-fill-v"></span><span class="fader-handle-v"></span></span>
+        <span class="fader-val-v">–</span>
+      </div>
     </section>
 
     <section class="card empty" id="card-2">
@@ -355,6 +381,11 @@
           <span class="t-total" data-f="total">-:--</span>
         </div>
         <div class="progress"><div data-f="progress"></div></div>
+      </div>
+      <div class="fader-rail" data-fader="ch2" hidden>
+        <span class="fader-label">CH2</span>
+        <span class="fader-track-v"><span class="fader-fill-v"></span><span class="fader-handle-v"></span></span>
+        <span class="fader-val-v">–</span>
       </div>
     </section>
   </main>
@@ -430,27 +461,22 @@ function renderTimerChip() {
 
 function cardEl(n) { return document.getElementById("card-" + n); }
 
-/* Header fader strip: CH1 / CH2 / crossfader positions (0.0-1.0) from the
-   snapshot's mixer block; hidden until the device has reported them. */
-function renderFaders(mixer) {
-  const strip = document.getElementById("faders");
-  if (!mixer || (mixer.ch1 === null && mixer.ch2 === null && mixer.crossfader === null)) {
-    strip.hidden = true;
+/* Channel fader rail on the deck card: CH1 on deck 1, CH2 on deck 2.
+   Position (0.0-1.0) from the snapshot's mixer block; the rail is hidden
+   until the device has reported the fader. */
+function renderFader(card, mixerKey, mixer) {
+  const rail = card.querySelector(".fader-rail");
+  if (!rail || rail.dataset.fader !== mixerKey) return;
+  const v = mixer ? mixer[mixerKey] : null;
+  if (v === null || v === undefined) {
+    rail.hidden = true;
     return;
   }
-  strip.hidden = false;
-  for (const key of ["ch1", "ch2", "crossfader"]) {
-    const v = mixer[key];
-    const fill = strip.querySelector(`[data-f="${key}"]`);
-    const val = strip.querySelector(`[data-v="${key}"]`);
-    if (v === null || v === undefined) {
-      fill.style.width = "0%";
-      val.textContent = "–";
-    } else {
-      fill.style.width = (Math.min(1, Math.max(0, v)) * 100).toFixed(1) + "%";
-      val.textContent = v.toFixed(2);
-    }
-  }
+  rail.hidden = false;
+  const pct = Math.min(1, Math.max(0, v)) * 100;
+  rail.querySelector(".fader-fill-v").style.height = pct.toFixed(1) + "%";
+  rail.querySelector(".fader-handle-v").style.bottom = pct.toFixed(1) + "%";
+  rail.querySelector(".fader-val-v").textContent = v.toFixed(2);
 }
 
 /* 3-band waveform (low/mid/high per column) in a sliding time window
@@ -544,7 +570,7 @@ function drawWaveform(canvas, cols, elapsedS, totalS, paused) {
   }
 }
 
-function renderDeck(card, d) {
+function renderDeck(card, d, mixer) {
   card.classList.remove("playing", "paused", "empty");
   card.classList.add(d.state);
 
@@ -585,6 +611,8 @@ function renderDeck(card, d) {
     wave.style.display = "block";
     drawWaveform(wave, d.waveform, d.elapsed_s, d.total_s, d.state === "paused");
   }
+
+  renderFader(card, "ch" + d.deck, mixer);
 }
 
 /* Smooth playback: SSE frames arrive at beat rate (~2 Hz), so between frames
@@ -646,9 +674,8 @@ function render(snap) {
   lastTimerFrameAt = performance.now();
   renderTimerChip();
   renderChrome(snap); // header pill, offline banner, stream status, footer
-  renderFaders(snap.mixer);
 
-  for (const d of snap.decks) renderDeck(cardEl(d.deck), d);
+  for (const d of snap.decks) renderDeck(cardEl(d.deck), d, snap.mixer);
 
   // beat LED pulse on beat frames for playing decks
   if (snap.kind === "beat") {
