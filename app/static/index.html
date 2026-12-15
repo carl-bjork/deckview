@@ -98,51 +98,34 @@
   /* channel fader rail: same height as the waveform row */
   .fader-rail {
     flex: 0 0 auto;
-    width: 1.6rem;
+    width: 1.4rem;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.35rem;
   }
   .fader-rail[hidden] { display: none; }
-  .fader-label {
-    font-size: clamp(0.55rem, 1.4vh, 0.7rem);
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: var(--muted);
-  }
-  /* dark groove the cap rides in */
+  /* track styled like the progress bar track */
   .fader-track-v {
     position: relative;
     flex: 1 1 auto;
-    width: 0.45rem;
+    width: 0.5rem;
     min-height: 2rem;
-    background: #14171c;
+    background: #1b1f26;
     border: 1px solid var(--card-edge);
     border-radius: 999px;
-    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.75);
   }
-  /* hardware-style fader cap with an accent indicator line */
+  /* accent pill handle with a soft glow, like the badges */
   .fader-cap-v {
     position: absolute;
     left: 50%;
     bottom: 0%;
     transform: translate(-50%, 50%);
-    width: 1.3rem;
-    height: 0.52rem;
-    background: linear-gradient(180deg, #f2f4f7, #c6cbd3);
-    border-radius: 4px;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.7);
-    transition: bottom 300ms ease;
-  }
-  .fader-cap-v::after {
-    content: "";
-    position: absolute;
-    left: 16%; right: 16%; top: 50%;
-    height: 2px;
-    transform: translateY(-50%);
+    width: 1.15rem;
+    height: 0.45rem;
     background: var(--accent);
-    border-radius: 1px;
+    border-radius: 999px;
+    box-shadow: 0 0 10px rgba(138, 180, 248, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transition: bottom 300ms ease;
   }
 
   .card-head {
@@ -347,7 +330,6 @@
       <div class="wave-row">
         <canvas class="wave" data-f="waveform"></canvas>
         <div class="fader-rail" data-fader="ch1" hidden>
-          <span class="fader-label">CH1</span>
           <span class="fader-track-v"><span class="fader-cap-v"></span></span>
         </div>
       </div>
@@ -377,7 +359,6 @@
       <div class="wave-row">
         <canvas class="wave" data-f="waveform"></canvas>
         <div class="fader-rail" data-fader="ch2" hidden>
-          <span class="fader-label">CH2</span>
           <span class="fader-track-v"><span class="fader-cap-v"></span></span>
         </div>
       </div>
