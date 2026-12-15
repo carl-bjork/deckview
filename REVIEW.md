@@ -107,7 +107,7 @@ the state at review time.
 - `app/static/index.html` `tick()` — `requestAnimationFrame(tick)` runs unconditionally (lines 613, 733) and redraws waveforms for all decks at 60fps even when paused/empty. Could skip redraw when nothing is playing and no timer is running.
 
 ### 5.2 Full waveform sent in every SSE frame — [verified]
-- `app/server.py:73` / `app/model.py:110` — every beat-driven frame includes the full 1025×3 waveform (~12KB per deck per frame at ~2Hz) even though it never changes between track loads. Should only be sent when the waveform changes. Worth doing, not urgent.
+- `app/server.py:73` / `app/model.py:110` — every beat-driven frame includes the full 1024×3 waveform (~12KB per deck per frame at ~2Hz) even though it never changes between track loads. Should only be sent when the waveform changes. Worth doing, not urgent.
 
 ### 5.3 Simulator busy-waits at 200Hz — [verified]
 - `tools/stagelinq_sim.py:400` — `await asyncio.sleep(0.005)` in the beatinfo stream wakes 200×/s just to check timing. Event-driven timing would be more efficient.

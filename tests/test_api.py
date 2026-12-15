@@ -133,14 +133,14 @@ def test_waveform_in_snapshot(sim_and_server):
         base,
         lambda s: s["device"]["online"]
         and all(
-            d["loaded"] and isinstance(d.get("waveform"), list) and len(d["waveform"]) == 1025
+            d["loaded"] and isinstance(d.get("waveform"), list) and len(d["waveform"]) == 1024
             for d in s["decks"]
         ),
         timeout=25.0,
     )
     for d in snap["decks"]:
         assert d["loaded"] and isinstance(d.get("waveform"), list)
-        assert len(d["waveform"]) == 1025
+        assert len(d["waveform"]) == 1024
         assert all(len(col) == 3 and all(0 <= v <= 255 for v in col) for col in d["waveform"])
 
 

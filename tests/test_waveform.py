@@ -26,9 +26,42 @@ PLAYLISTS = {
 def test_decode_overview_waveform_roundtrip():
     blob = overview_blob("Midnight Runner")
     cols = decode_overview_waveform(blob)
-    assert len(cols) == 1025
+    assert len(cols) == 1024
     assert all(len(c) == 3 for c in cols)
     assert all(0 <= v <= 255 for c in cols for v in c)
+
+
+def test_decode_drops_trailing_peak_bytes():
+    """Real firmware appends a 3-byte per-band peak after the columns (the
+    header's column count is 1024). The peak must not surface as a phantom
+    non-zero last column — that rendered as sound at the end of quiet songs."""
+    import struct
+    import zlib
+
+    cols = bytearray()
+    for i in range(1024):
+        cols += bytes((i % 256, (i * 2) % 256, 0 if i < 1023 else 7))
+    peak = bytes((250, 251, 252))  # per-band peak, non-zero
+    header = struct.pack(">6I", 0, 1024, 0, 1024, 0, 0)
+    raw = header + bytes(cols) + peak
+    blob = struct.pack(">I", len(raw)) + zlib.compress(raw)
+    decoded = decode_overview_waveform(blob)
+    assert len(decoded) == 1024
+    assert decoded[-1] == (1023 % 256, (1023 * 2) % 256, 7)
+    assert decoded[-1] != (250, 251, 252)
+
+
+def test_decode_falls_back_to_length_without_header_count():
+    """A blob whose header carries no usable column count (all zeros) is
+    decoded by length, as before."""
+    import struct
+    import zlib
+
+    body = bytes(range(256)) * 4  # 1024 bytes -> 341 columns, trailing 1 byte dropped
+    raw = bytes(24) + body
+    blob = struct.pack(">I", len(raw)) + zlib.compress(raw)
+    decoded = decode_overview_waveform(blob)
+    assert len(decoded) == 341
 
 
 def test_decode_rejects_garbage():
@@ -58,10 +91,10 @@ def test_library_index_and_lookup():
     wf = lib.lookup(
         network_path="net://abc/SIM (Internal)/Engine Library/Music/Sim/Vinyl Days.wav"
     )
-    assert wf is not None and len(wf) == 1025
+    assert wf is not None and len(wf) == 1024
     # via /media TrackName form
     wf2 = lib.lookup(track_name="/media/SIM (Internal)/Engine Library/Music/Sim/Midnight Runner.wav")
-    assert wf2 is not None and len(wf2) == 1025
+    assert wf2 is not None and len(wf2) == 1024
     # different tracks -> different waveforms
     assert wf != wf2
     # unknown track -> None

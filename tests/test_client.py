@@ -151,7 +151,7 @@ def test_waveform_reattaches_on_reload_without_identity_change():
         ]
     )
     deck = client.decks[1]
-    assert deck.waveform is not None and len(deck.waveform) == 1025
+    assert deck.waveform is not None and len(deck.waveform) == 1024
 
     client._statemap_data([_state("/Engine/Deck1/Track/SongLoaded", 0)])
     assert deck.waveform is None
@@ -159,4 +159,4 @@ def test_waveform_reattaches_on_reload_without_identity_change():
     # same track loaded again: only SongLoaded changes, identity does not
     client._statemap_data([_state("/Engine/Deck1/Track/SongLoaded", 1)])
     assert deck.loaded is True
-    assert deck.waveform is not None and len(deck.waveform) == 1025
+    assert deck.waveform is not None and len(deck.waveform) == 1024

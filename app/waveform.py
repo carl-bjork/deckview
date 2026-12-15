@@ -8,7 +8,10 @@ PerformanceData, column overviewWaveFormData.
 Blob format (validated against a real PRIME 2, Engine OS JC16 5.4.0):
   - Qt qCompress: uint32be uncompressed length + zlib stream
   - decompressed: 24-byte header, then 1 column per 3 bytes (low, mid, high),
-    each 0-255. 1025 columns for the tracks we inspected.
+    each 0-255, then a trailing 3-byte per-band peak. The header's uint32be
+    at offset 4 (repeated at offset 12) holds the column count: 1024 on the
+    firmware we inspected. The trailing peak triple is NOT a waveform column
+    (rendering it showed a phantom non-zero point at the end of every track).
 
 Track matching: the deck's TrackNetworkPath looks like
   net://<uuid>/<source>/Engine Library/Music/Artist/Album/track.wav
@@ -21,11 +24,12 @@ from __future__ import annotations
 import logging
 import re
 import sqlite3
+import struct
 import zlib
 
 logger = logging.getLogger("deckview.waveform")
 
-# The overview waveform has ~1025 columns for the whole track; we send all of
+# The overview waveform has ~1024 columns for the whole track; we send all of
 # them and let the UI render a sliding time window (the only resolution the
 # player provides — the detailed per-sample data is not exposed).
 _OVERVIEW_HEADER_LEN = 24
@@ -36,7 +40,14 @@ _MEDIA_PATH_RE = re.compile(r"^/media/[^/]+/Engine Library/(.+)$")
 
 
 def decode_overview_waveform(blob: bytes) -> list[tuple[int, int, int]]:
-    """Decode one overviewWaveFormData blob into (low, mid, high) columns."""
+    """Decode one overviewWaveFormData blob into (low, mid, high) columns.
+
+    The column count comes from the 24-byte header (uint32be at offset 4,
+    repeated at offset 12) when plausible; the bytes after the last column
+    (a 3-byte per-band peak on real firmware) are not waveform data and are
+    dropped. Blobs without a usable header field fall back to the
+    length-derived column count.
+    """
     if blob is None or len(blob) < 4:
         return []
     try:
@@ -44,9 +55,13 @@ def decode_overview_waveform(blob: bytes) -> list[tuple[int, int, int]]:
     except zlib.error as e:
         logger.warning("waveform: corrupt blob (%s), treating as empty", e)
         return []
-    cols = raw[_OVERVIEW_HEADER_LEN:]
-    if len(cols) % 3 != 0:
-        cols = cols[: len(cols) - (len(cols) % 3)]
+    if len(raw) <= _OVERVIEW_HEADER_LEN:
+        return []
+    body = raw[_OVERVIEW_HEADER_LEN:]
+    n = struct.unpack(">I", raw[4:8])[0]
+    if not (0 < n and _OVERVIEW_HEADER_LEN + n * 3 <= len(raw)):
+        n = len(body) // 3  # no usable header count: derive from length
+    cols = body[: n * 3]
     return [(cols[i], cols[i + 1], cols[i + 2]) for i in range(0, len(cols), 3)]
 
 
