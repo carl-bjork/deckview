@@ -63,6 +63,29 @@
   .timer-card.expired .timer-display { color: var(--offline); }
   .timer-card.paused  .timer-display { color: var(--muted); }
 
+  /* progress bar: filled with the REMAINING fraction of the set duration,
+     colored like the rest of the timer (same state classes on .timer-card) */
+  .timer-progress {
+    width: 100%;
+    height: clamp(10px, 2vmin, 16px);
+    background: #1b1f26;
+    border: 1px solid var(--card-edge);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .timer-progress > div {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--empty);
+    transition: background 300ms ease, box-shadow 300ms ease;
+  }
+  .timer-card.running .timer-progress > div { background: var(--playing); box-shadow: 0 0 10px rgba(52, 211, 153, 0.5); }
+  .timer-card.warn    .timer-progress > div { background: var(--paused);  box-shadow: 0 0 10px rgba(251, 191, 36, 0.5); }
+  .timer-card.danger  .timer-progress > div,
+  .timer-card.expired .timer-progress > div { background: var(--offline); box-shadow: 0 0 10px rgba(239, 68, 68, 0.55); }
+  .timer-card.paused  .timer-progress > div { background: var(--empty); }
+
   .timer-inputs {
     display: flex;
     align-items: baseline;
@@ -135,6 +158,7 @@
     <section class="timer-card" id="timer-card">
       <span class="timer-pill" id="timer-pill"><span class="pill-icon" id="timer-pill-icon"></span><span class="pill-text" id="timer-pill-text">IDLE</span></span>
       <div class="timer-display" id="timer-display">--:--:--</div>
+      <div class="timer-progress" id="timer-progress" hidden><div id="timer-progress-fill"></div></div>
       <div class="timer-inputs">
         <input id="t-hh" inputmode="numeric" maxlength="2" placeholder="hh" aria-label="hours"><span class="unit">H</span>
         <span class="colon">:</span>
@@ -214,6 +238,17 @@ function renderTimer() {
   for (const el of inputs) el.disabled = running;
 
   const hasSet = t && t.set_s !== null && t.set_s !== undefined;
+  // progress bar: remaining fraction of the configured duration
+  const bar = document.getElementById("timer-progress");
+  const fill = document.getElementById("timer-progress-fill");
+  if (hasSet && t.set_s > 0) {
+    bar.hidden = false;
+    const rem = remainingNow();
+    const frac = Math.max(0, Math.min(1, (rem === null ? 0 : rem) / t.set_s));
+    fill.style.width = (frac * 100).toFixed(2) + "%";
+  } else {
+    bar.hidden = true;
+  }
   // single toggle: START (green) when stopped, PAUSE (amber) when running;
   // after expiry it reads START again and restarts the full duration
   const starting = mode !== "running";
