@@ -156,12 +156,8 @@
       </div>
     </section>
   </main>
-
-  <footer>
-    <span id="version"></span>
-    <span id="stream-status" class="stale">connecting…</span>
-    <span id="last-update"></span>
-  </footer>
+  <!-- No footer on the DJ view: vertical space is at a premium on short
+       (mobile landscape) screens; connection state is already in the header. -->
 
 <script>
 "use strict";
@@ -319,7 +315,7 @@ for (const id of ["t-hh", "t-mm", "t-ss"]) {
 
 /* ---------- shared chrome (same as technician view, via common.js) ---------- */
 function render(snap) {
-  renderChrome(snap); // header pill, offline banner, stream status, footer
+  renderChrome(snap); // header pill + offline banner (this view has no footer)
 
   lastTimer = snap.timer || null;
   lastServerTime = snap.server_time;
