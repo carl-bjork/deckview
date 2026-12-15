@@ -63,8 +63,9 @@
   .timer-card.expired .timer-display { color: var(--offline); }
   .timer-card.paused  .timer-display { color: var(--muted); }
 
-  /* progress bar: filled with the REMAINING fraction of the set duration,
-     colored like the rest of the timer (same state classes on .timer-card) */
+  /* progress bar: fills up with the ELAPSED fraction of the set duration
+     (empty at start, full when time is up), colored like the rest of the
+     timer (same state classes on .timer-card) */
   .timer-progress {
     width: 100%;
     height: clamp(10px, 2vmin, 16px);
@@ -238,13 +239,15 @@ function renderTimer() {
   for (const el of inputs) el.disabled = running;
 
   const hasSet = t && t.set_s !== null && t.set_s !== undefined;
-  // progress bar: remaining fraction of the configured duration
+  // progress bar: fills up with the ELAPSED fraction of the configured
+  // duration (starts empty, full when time is up)
   const bar = document.getElementById("timer-progress");
   const fill = document.getElementById("timer-progress-fill");
   if (hasSet && t.set_s > 0) {
     bar.hidden = false;
     const rem = remainingNow();
-    const frac = Math.max(0, Math.min(1, (rem === null ? 0 : rem) / t.set_s));
+    const elapsed = Math.max(0, t.set_s - (rem === null ? t.set_s : rem));
+    const frac = Math.max(0, Math.min(1, elapsed / t.set_s));
     fill.style.width = (frac * 100).toFixed(2) + "%";
   } else {
     bar.hidden = true;
