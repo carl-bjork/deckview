@@ -75,9 +75,6 @@
     border-left: 6px solid var(--empty);
     border-radius: 12px;
     padding: clamp(0.7rem, 2vmin, 1.4rem);
-    /* extra room on the right for the channel fader rail */
-    padding-right: clamp(2.4rem, 4.5vmin, 3.2rem);
-    position: relative;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -88,12 +85,19 @@
   .card.paused  { border-left-color: var(--paused); }
   .card.empty   { border-left-color: var(--empty); }
 
-  /* ---------- channel fader rail (right edge of the card) ---------- */
+  /* ---------- waveform row: canvas + channel fader rail side by side ---------- */
+  .wave-row {
+    display: flex;
+    align-items: stretch;
+    gap: clamp(0.5rem, 1.2vmin, 0.8rem);
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: clamp(36px, 8vmin, 90px);
+    margin-top: clamp(0.6rem, 2vmin, 1.2rem);
+  }
+  /* channel fader rail: same height as the waveform row */
   .fader-rail {
-    position: absolute;
-    top: clamp(0.7rem, 2vmin, 1.4rem);
-    bottom: clamp(0.7rem, 2vmin, 1.4rem);
-    right: clamp(0.55rem, 1.2vmin, 0.9rem);
+    flex: 0 0 auto;
     width: 1.6rem;
     display: flex;
     flex-direction: column;
@@ -220,10 +224,9 @@
 
   .wave {
     display: none;
-    width: 100%;
     flex: 1 1 auto;
-    min-height: clamp(36px, 8vmin, 90px);
-    margin-top: clamp(0.6rem, 2vmin, 1.2rem);
+    min-width: 0;
+    /* stretched to the wave-row height by align-items: stretch */
   }
 
   /* ---------- bottom block: state pill, time row, progress ---------- */
@@ -341,7 +344,13 @@
         <div class="badge" data-f="badge" hidden></div>
         <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
-      <canvas class="wave" data-f="waveform"></canvas>
+      <div class="wave-row">
+        <canvas class="wave" data-f="waveform"></canvas>
+        <div class="fader-rail" data-fader="ch1" hidden>
+          <span class="fader-label">CH1</span>
+          <span class="fader-track-v"><span class="fader-cap-v"></span></span>
+        </div>
+      </div>
       <div class="card-bottom">
         <span class="state-pill" data-f="state"><span class="pill-icon"></span><span class="pill-text">EMPTY</span></span>
         <div class="times">
@@ -350,10 +359,6 @@
           <span class="t-total" data-f="total">-:--</span>
         </div>
         <div class="progress"><div data-f="progress"></div></div>
-      </div>
-      <div class="fader-rail" data-fader="ch1" hidden>
-        <span class="fader-label">CH1</span>
-        <span class="fader-track-v"><span class="fader-cap-v"></span></span>
       </div>
     </section>
 
@@ -369,7 +374,13 @@
         <div class="badge" data-f="badge" hidden></div>
         <div class="bpm"><span data-f="bpm">--</span><small>BPM</small></div>
       </div>
-      <canvas class="wave" data-f="waveform"></canvas>
+      <div class="wave-row">
+        <canvas class="wave" data-f="waveform"></canvas>
+        <div class="fader-rail" data-fader="ch2" hidden>
+          <span class="fader-label">CH2</span>
+          <span class="fader-track-v"><span class="fader-cap-v"></span></span>
+        </div>
+      </div>
       <div class="card-bottom">
         <span class="state-pill" data-f="state"><span class="pill-icon"></span><span class="pill-text">EMPTY</span></span>
         <div class="times">
@@ -378,10 +389,6 @@
           <span class="t-total" data-f="total">-:--</span>
         </div>
         <div class="progress"><div data-f="progress"></div></div>
-      </div>
-      <div class="fader-rail" data-fader="ch2" hidden>
-        <span class="fader-label">CH2</span>
-        <span class="fader-track-v"><span class="fader-cap-v"></span></span>
       </div>
     </section>
   </main>
