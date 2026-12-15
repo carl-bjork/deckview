@@ -2,7 +2,7 @@
 
 PY := ".venv/bin/python"
 PORT := "8080"
-SERVER := "10.0.0.55"
+SERVER := "deckview"
 SERVER_DIR := "~/deckview"
 
 # Image version tag: last 6 chars of the sha256 over every file the app
