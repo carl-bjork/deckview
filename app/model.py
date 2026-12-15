@@ -194,7 +194,8 @@ class CountdownTimer:
 
 def build_snapshot(device: dict, decks: dict[int, DeckState], kind: str = "snapshot",
                    server_time: float | None = None,
-                   timer: CountdownTimer | None = None) -> dict:
+                   timer: CountdownTimer | None = None,
+                   mixer: dict | None = None) -> dict:
     """The JSON contract served by /api/state and pushed on /events."""
     now = server_time if server_time is not None else time.time()
     return {
@@ -210,5 +211,12 @@ def build_snapshot(device: dict, decks: dict[int, DeckState], kind: str = "snaps
             "online": bool(device.get("online")),
         },
         "decks": [deck_to_dict(decks[n]) for n in DECKS],
+        # mixer fader positions (0.0-1.0) from /Mixer/* StateMap paths;
+        # None until the device has reported them
+        "mixer": {
+            "ch1": _round((mixer or {}).get("ch1"), 4),
+            "ch2": _round((mixer or {}).get("ch2"), 4),
+            "crossfader": _round((mixer or {}).get("crossfader"), 4),
+        },
         "timer": timer.to_dict(now) if timer is not None else None,
     }

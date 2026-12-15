@@ -123,6 +123,14 @@ def test_api_state_contract(sim_and_server):
     assert d2["state"] in ("playing", "paused")
     assert d2["loaded"] is True
 
+    # mixer fader positions: sim starts with both channel faders up (1.0)
+    # and the crossfader centered (0.5)
+    mixer = snap["mixer"]
+    assert set(mixer) == {"ch1", "ch2", "crossfader"}
+    assert mixer["ch1"] == pytest.approx(1.0, abs=0.01)
+    assert mixer["ch2"] == pytest.approx(1.0, abs=0.01)
+    assert mixer["crossfader"] == pytest.approx(0.5, abs=0.01)
+
 
 def test_waveform_in_snapshot(sim_and_server):
     """The sim serves a synthetic library over FileTransfer; once the client

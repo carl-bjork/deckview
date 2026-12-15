@@ -39,6 +39,7 @@ library itself), not on runtime monkeypatches.
 13. As an operator, I want deck cards to handle very long track titles gracefully (wrap + clamp), so that the layout never breaks.
 14. As a developer, I want the simulator to emit realistic scenarios (rotating playlists, pause-on-track-switch, sync/pitch events, disappear/reappear), so that the dashboard can be validated without hardware.
 15. As a developer, I want an automated harness that sends known data through the simulator and asserts the server's JSON output, so that regressions are caught without manual inspection.
+16. As a show technician, I want to see the mixer fader positions (CH1, CH2, crossfader) from the PRIME 2, so that I can verify the mix state without looking at the hardware; they are subscribed from the `/Mixer/*faderPosition` StateMap paths and exposed as a `mixer` block (`ch1`, `ch2`, `crossfader`, each 0.0–1.0 or null) in `/api/state` and `/events`, rendered as a small fader strip in the header.
 
 ## Implementation Decisions
 

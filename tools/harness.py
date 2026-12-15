@@ -108,6 +108,11 @@ def main() -> int:
             check("elapsed+remaining ~= total",
                   d1["elapsed_s"] is not None and d1["remaining_s"] is not None
                   and abs(d1["elapsed_s"] + d1["remaining_s"] - d1["total_s"]) < 1.5)
+            mx = snap.get("mixer") or {}
+            check("mixer block with fader positions in /api/state",
+                  set(mx) == {"ch1", "ch2", "crossfader"}
+                  and mx["ch1"] == 1.0 and mx["ch2"] == 1.0 and mx["crossfader"] == 0.5,
+                  json.dumps(mx))
         sse_thread = threading.Thread(target=collect_sse, daemon=True)
         sse_thread.start()
 
@@ -160,6 +165,24 @@ def main() -> int:
               if deck(s, n)["title"]}
     check("multiple distinct tracks seen", len(titles) >= 3, f"titles={sorted(titles)}")
 
+    print("[5b] mixer fader events (asserted post-hoc on the recorded timeline)")
+
+    def mixer_at(key, lo, hi):
+        return [(t, (s.get("mixer") or {}).get(key)) for t, s in timeline
+                if lo <= t <= hi and (s.get("mixer") or {}).get(key) is not None]
+
+    check("ch1 fader at 1.0 before t=14",
+          bool(mixer_at("ch1", 2, 13)) and all(abs(v - 1.0) < 0.01 for _, v in mixer_at("ch1", 2, 13)),
+          f"values={mixer_at('ch1', 2, 13)[:3]}")
+    check("ch1 fader drops to 0.0 after t=14",
+          bool(mixer_at("ch1", 15, 20)) and all(abs(v) < 0.01 for _, v in mixer_at("ch1", 15, 20)),
+          f"values={mixer_at('ch1', 15, 20)[:3]}")
+    check("crossfader at 0.5 before t=26",
+          bool(mixer_at("crossfader", 2, 25)) and all(abs(v - 0.5) < 0.01 for _, v in mixer_at("crossfader", 2, 25)),
+          f"values={mixer_at('crossfader', 2, 25)[:3]}")
+    check("crossfader moves to 0.25 after t=26",
+          bool(mixer_at("crossfader", 27, 33)) and all(abs(v - 0.25) < 0.01 for _, v in mixer_at("crossfader", 27, 33)),
+          f"values={mixer_at('crossfader', 27, 33)[:3]}")
     print("[8] /events SSE stream")
     check("SSE frames received", len(sse_frames) > 10, f"frames={len(sse_frames)}")
     kinds = [f["kind"] for f in sse_frames]

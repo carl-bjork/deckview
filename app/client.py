@@ -38,6 +38,21 @@ STATEMAP_PATHS = [
     "/Engine/Deck{n}/Track/TrackName",
 ]
 
+# Mixer paths (global, not per-deck). The PRIME 2 has two channel faders
+# plus the crossfader; positions arrive as floats (0.0-1.0).
+MIXER_PATHS = [
+    "/Mixer/CH1faderPosition",
+    "/Mixer/CH2faderPosition",
+    "/Mixer/CrossfaderPosition",
+]
+
+# StateMap mixer path -> key in the snapshot's "mixer" block
+MIXER_KEYS = {
+    "/Mixer/CH1faderPosition": "ch1",
+    "/Mixer/CH2faderPosition": "ch2",
+    "/Mixer/CrossfaderPosition": "crossfader",
+}
+
 
 def _deck_number(path: str) -> int | None:
     for n in DECKS:
@@ -180,6 +195,7 @@ class DeckViewClient:
     def __init__(self, name: str = "deckview", on_update=None, bind_device: str | None = None):
         self.decks = {n: DeckState(deck=n) for n in DECKS}
         self.device = {"name": None, "ip": None, "online": False}
+        self.mixer = {"ch1": None, "ch2": None, "crossfader": None}
         self.waveforms = WaveformLibrary()
         self.on_update = on_update
         self.loop: asyncio.AbstractEventLoop | None = None
@@ -203,7 +219,7 @@ class DeckViewClient:
         self.pylq.stop()
 
     def snapshot(self, kind: str = "snapshot") -> dict:
-        return build_snapshot(self.device, self.decks, kind=kind)
+        return build_snapshot(self.device, self.decks, kind=kind, mixer=self.mixer)
 
     def _broadcast(self, kind: str) -> None:
         if self.on_update is not None:
@@ -226,6 +242,7 @@ class DeckViewClient:
 
         if state_map is not None:
             sub_list = {p.format(n=n): p.format(n=n) for n in DECKS for p in STATEMAP_PATHS}
+            sub_list.update({p: p for p in MIXER_PATHS})
             self.pylq.subscribe_to_statemap(state_map, sub_list, self._statemap_data)
             logger.info("Subscribed to StateMap (%d parameters)", len(sub_list))
         else:
@@ -303,11 +320,16 @@ class DeckViewClient:
         for state in states:
             if not isinstance(state, StageLinQStateMapData):
                 continue
-            deck_no = _deck_number(state.ParameterName or "")
+            name = state.ParameterName or ""
+            mixer_key = MIXER_KEYS.get(name)
+            if mixer_key is not None:
+                self.mixer[mixer_key] = _as_float(state.ParameterValue)
+                changed = True
+                continue
+            deck_no = _deck_number(name)
             if deck_no is None:
                 continue
             deck = self.decks[deck_no]
-            name = state.ParameterName
             value = state.ParameterValue
             changed = True
             prefix = f"/Engine/Deck{deck_no}/"

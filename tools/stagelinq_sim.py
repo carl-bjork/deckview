@@ -117,6 +117,10 @@ class SimDevice:
             n: Deck(n, *PLAYLISTS[n][0]) for n in (1, 2)
         }
         self.online = True
+        # mixer fader positions (0.0-1.0): both channel faders up, crossfader center
+        self.ch1_fader = 1.0
+        self.ch2_fader = 1.0
+        self.crossfader = 0.5
         # mute = stop UDP discovery announcements but keep TCP open, to
         # simulate a cable pull (half-open TCP, no announcements)
         self.muted = False
@@ -288,6 +292,11 @@ class SimDevice:
                 (f"/Engine/Deck{n}/Track/CuePosition", float(d.cue)),
             ]
         out.append(("/Engine/DeckCount", 2))
+        out += [
+            ("/Mixer/CH1faderPosition", float(self.ch1_fader)),
+            ("/Mixer/CH2faderPosition", float(self.ch2_fader)),
+            ("/Mixer/CrossfaderPosition", float(self.crossfader)),
+        ]
         return out
 
     async def broadcast_states(self, states):
@@ -588,6 +597,18 @@ class SimDevice:
                 print(f"[sim] deck {deck_no} pitch {speed:.2f}", flush=True)
             return _f
 
+        def set_ch1_fader(pos):
+            def _f():
+                self.ch1_fader = pos
+                print(f"[sim] CH1 fader -> {pos:.2f}", flush=True)
+            return _f
+
+        def set_crossfader(pos):
+            def _f():
+                self.crossfader = pos
+                print(f"[sim] crossfader -> {pos:.2f}", flush=True)
+            return _f
+
         events = [
             (0.5, play(1, True)),
             (a.deck2_play_at, play(2, True)),
@@ -598,6 +619,8 @@ class SimDevice:
             (a.loop_on_at, set_loop(1, True)),
             (a.pitch_at, set_speed(1, a.pitch)),
             (a.pitch_off_at, set_speed(1, 1.0)),
+            (a.ch1_fader_at, set_ch1_fader(a.ch1_fader)),
+            (a.crossfader_at, set_crossfader(a.crossfader)),
         ]
 
         def disappear():
@@ -700,6 +723,14 @@ def main():
     parser.add_argument("--pitch-at", type=float, default=80.0)
     parser.add_argument("--pitch", type=float, default=1.02)
     parser.add_argument("--pitch-off-at", type=float, default=85.0)
+    parser.add_argument("--ch1-fader-at", type=float, default=14.0,
+                        help="move the CH1 channel fader at N seconds")
+    parser.add_argument("--ch1-fader", type=float, default=0.0,
+                        help="CH1 fader position (0.0-1.0) set at --ch1-fader-at")
+    parser.add_argument("--crossfader-at", type=float, default=26.0,
+                        help="move the crossfader at N seconds")
+    parser.add_argument("--crossfader", type=float, default=0.25,
+                        help="crossfader position (0.0-1.0) set at --crossfader-at")
     parser.add_argument("--announce-to", default="255.255.255.255",
                         help="destination address for discovery announcements "
                         "(use 127.0.0.1 together with the server's --bind-interface lo "
