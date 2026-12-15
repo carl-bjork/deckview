@@ -313,6 +313,22 @@ function render(snap) {
   lastServerTime = snap.server_time;
   lastFrameAt = performance.now();
   renderTimer();
+  syncPrefillOnce();
+}
+
+/* The inputs are prefilled from localStorage, but a freshly (re)deployed
+   server has no timer configured — leaving the display/button inconsistent
+   with the inputs. On the first frame, if the server timer is unset and a
+   stored value exists, push it to the server once. Never clobber a timer
+   that is already configured (e.g. page refresh mid-show). */
+let prefillSynced = false;
+function syncPrefillOnce() {
+  if (prefillSynced) return;
+  prefillSynced = true;
+  const unset = !lastTimer || lastTimer.set_s === null || lastTimer.set_s === undefined;
+  if (prefill > 0 && unset) {
+    postTimer({ action: "set", seconds: prefill }).catch(() => {});
+  }
 }
 
 function tick() {
