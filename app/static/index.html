@@ -23,9 +23,13 @@
     border: 1px solid rgba(138, 180, 248, 0.35);
     transition: color 300ms ease, background 300ms ease, border-color 300ms ease;
   }
+  /* Same coloring logic as the DJ view timer: green while running above
+     15 min, amber below 15 min, red below 5 min; gray while paused. */
   #timer-chip.running { color: var(--playing); background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.4); }
-  #timer-chip.paused  { color: var(--paused);  background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.4); }
+  #timer-chip.warn    { color: var(--paused);  background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.4); }
+  #timer-chip.danger,
   #timer-chip.expired { color: #fff; background: var(--offline); border-color: var(--offline); box-shadow: 0 0 12px rgba(239, 68, 68, 0.55); }
+  #timer-chip.paused  { color: var(--empty);   background: rgba(107, 114, 128, 0.15); border-color: var(--card-edge); }
   #conn-pill {
     margin-left: auto;
     display: inline-flex;
@@ -351,6 +355,8 @@ function fmtBpm(b) {
 let lastTimer = null;
 let lastTimerServerTime = 0;
 let lastTimerFrameAt = 0;
+const TIMER_WARN_S = 15 * 60;   // running below 15 min -> amber
+const TIMER_DANGER_S = 5 * 60;  // running below 5 min  -> red
 
 function timerRemainingNow() {
   const t = lastTimer;
@@ -370,9 +376,16 @@ function renderTimerChip() {
     return;
   }
   chip.hidden = false;
-  chip.classList.remove("running", "paused", "expired");
+  // mirror the DJ view: running color follows remaining time — green > 15 min,
+  // amber < 15 min (warn), red < 5 min (danger); paused is gray; expired is red
+  chip.classList.remove("running", "warn", "danger", "paused", "expired");
   if (t.expired) chip.classList.add("expired");
-  else if (t.running) chip.classList.add("running");
+  else if (t.running) {
+    const rem = timerRemainingNow();
+    if (rem !== null && rem < TIMER_DANGER_S) chip.classList.add("danger");
+    else if (rem !== null && rem < TIMER_WARN_S) chip.classList.add("warn");
+    else chip.classList.add("running");
+  }
   else if (t.remaining_s > 0) chip.classList.add("paused");
   document.getElementById("timer-chip-text").textContent =
     fmtTimer(timerRemainingNow());
